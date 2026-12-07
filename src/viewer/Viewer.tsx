@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Engine, INTERIORS, type PresetKey, type Stats } from './engine';
-import { ASSETS, isLight, scopeOf, tierFor, type Scope, type Tier } from '../config';
+import { ASSETS, isHandheld, isLight, scopeOf, tierFor, type Scope, type Tier } from '../config';
 import scene from '../scene.json';
 import { CLASSES } from './classes';
 
@@ -57,6 +57,13 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
   const [activeIn, setActiveIn] = useState<string | null>(null);
   const [hideCeil, setHideCeil] = useState(true);
   const [hint, setHint] = useState(true);
+  const [handheld, setHandheld] = useState(isHandheld);
+  const [legendOpen, setLegendOpen] = useState(() => !isHandheld());   // phones: one-row strip, folded until asked for
+  useEffect(() => {
+    const on = () => setHandheld(isHandheld());
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
   const [stats, setStats] = useState<Stats | null>(null);
   const failRef = useRef(onFail); failRef.current = onFail;
   const bgRef = useRef(false);               // true while the detailed tier loads behind the light one
@@ -153,7 +160,7 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
   const pct = prog && prog.total ? Math.min(100, (prog.got / prog.total) * 100) : 0;
 
   return (
-    <div ref={rootRef} className="viewer" role="dialog" aria-modal="true" aria-label="点群ビューア" onPointerDown={() => { setHint(false); dockPick(); }} onWheel={dockPick}>
+    <div ref={rootRef} className={'viewer' + (handheld ? ' handheld' : '')} role="dialog" aria-modal="true" aria-label="点群ビューア" onPointerDown={() => { setHint(false); dockPick(); }} onWheel={dockPick}>
       <div className="vcanvas" ref={hostRef} />
       <div className="hslayer" aria-hidden={false}>
         {scene.hotspots.map((h, i) => (
@@ -188,9 +195,11 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
       )}
 
       {labels && colorMode === 2 && (
-        <div className="legend" role="group" aria-label="分類の凡例">
-          <div className="lt">分類（公開データのラベル）</div>
-          <ul>
+        <div className={'legend' + (legendOpen ? '' : ' closed')} role="group" aria-label="分類の凡例">
+          <button type="button" className="lt" aria-expanded={legendOpen} onClick={() => setLegendOpen(!legendOpen)}>
+            {handheld ? '凡例' : '分類（公開データのラベル）'} <span aria-hidden="true">{legendOpen ? (handheld ? '◂' : '▴') : '▸'}</span>
+          </button>
+          {legendOpen && <ul>
             {legend.map((c) => (
               <li key={c.id}>
                 <button type="button" aria-pressed={picked?.id === c.id} onClick={() => selectClass(c.id)}>
@@ -198,7 +207,7 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
                 </button>
               </li>
             ))}
-          </ul>
+          </ul>}
         </div>
       )}
 

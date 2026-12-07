@@ -185,7 +185,10 @@ button.roomlabel.link { pointer-events: auto; cursor: pointer; min-height: 32px;
   background: rgba(11, 15, 19, 0.82); color: #e2e8f0; border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 10px; padding: 8px 8px 6px; font-size: 13px; min-width: 150px;
 }
-.legend .lt { font-size: 11px; color: #94a3b8; margin: 0 4px 6px; }
+.legend button.lt { font-size: 11px; color: #94a3b8; min-height: 28px; margin: 0 0 4px; padding: 2px 4px; gap: 6px; }
+.legend button.lt:hover { background: rgba(255, 255, 255, 0.08); }
+.legend.closed { min-width: 0; padding: 4px; }
+.legend.closed button.lt { margin: 0; }
 .legend ul { list-style: none; margin: 0; padding: 0; }
 .legend button {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 2px 6px;
@@ -199,6 +202,22 @@ button.roomlabel.link { pointer-events: auto; cursor: pointer; min-height: 32px;
   .legend ul { display: flex; flex-wrap: wrap; gap: 2px 4px; }
   .legend li button { min-height: 32px; width: auto; }
 }
+/* phones (either orientation): the legend is one horizontally scrolling row under the title, folded by default */
+.viewer.handheld .vtitle span { display: none; }
+.viewer.handheld .legend {
+  top: 56px; left: 8px; right: 8px; max-height: none; min-width: 0; padding: 3px;
+  display: flex; align-items: center; gap: 2px; overflow-x: auto; overflow-y: hidden; font-size: 12px;
+  overscroll-behavior: contain; scrollbar-width: none;
+}
+.viewer.handheld .legend::-webkit-scrollbar { display: none; }
+.viewer.handheld .legend.closed { right: auto; }
+.viewer.handheld .legend button.lt {
+  position: sticky; left: 0; z-index: 1; flex: none; width: auto; margin: 0; min-height: 30px; padding: 0 8px;
+  background: rgba(11, 15, 19, 0.96); color: #e2e8f0; font-size: 12px;
+}
+.viewer.handheld .legend ul { display: flex; flex-wrap: nowrap; gap: 2px; }
+.viewer.handheld .legend li button { min-height: 30px; width: auto; white-space: nowrap; padding: 0 8px; gap: 6px; }
+.viewer.handheld .picktip.docked { top: 100px; }
 
 /* ---- 室内 dropdown ---- */
 .imenu-btn span { margin-left: 4px; font-size: 11px; opacity: 0.8; }

@@ -16,4 +16,10 @@ export const isLight = (t: Tier) => t === 'sp' || t === 'bsp';
 export const scopeOf = (t: Tier): Scope => (t === 'bsp' || t === 'bpc' ? 'building' : 'rooms');
 export type Tier = keyof typeof ASSETS;
 export const MOBILE_MAX_WIDTH = 768;
+/** Phone or small tablet, in either orientation (a landscape phone is wider than MOBILE_MAX_WIDTH). */
+export const isHandheld = () => {
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const short = Math.min(window.screen?.width || 1e4, window.screen?.height || 1e4);
+  return window.innerWidth < MOBILE_MAX_WIDTH || (coarse && short <= 820);
+};
 export const ATTRIBUTION_DOI = 'https://doi.org/10.5281/zenodo.7948116';

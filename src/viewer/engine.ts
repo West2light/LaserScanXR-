@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { EDLPass } from './edl';
 import { createPointsMaterial } from './pointsMaterial';
-import { ASSETS, MOBILE_MAX_WIDTH, scopeOf, type Scope, type Tier } from '../config';
+import { ASSETS, isHandheld, scopeOf, type Scope, type Tier } from '../config';
 import { fetchGlb } from '../data/cache';
 import { createRoute, createStationMarkers } from '../story/overlays';
 import { CameraPath, type Keyframe } from '../story/cameraPath';
@@ -127,6 +127,14 @@ export class Engine {
   private frames: number[] = [];
   private lastFrame = 0;
   private interacting = false;
+  // motion quality: while the camera moves, render fewer pixels and every other point; full quality again at rest.
+  // Always on for phones; switched on for other devices once camera moves run below ~33 fps.
+  private handheld = false;
+  private motionLow = false;
+  private low = false;
+  private baseDpr = 1;
+  private moveFrames: number[] = [];
+  private lastCam = new THREE.Vector3();
   private interactTimer = 0;
   private firstFrameMs: number | null = null;
   private bounds: THREE.Box3;
@@ -144,7 +152,9 @@ export class Engine {
   private wheelRoot: HTMLElement;
 
   constructor(private host: HTMLElement, private cb: Callbacks, private tapTime: number) {
-    this.tier = window.innerWidth < MOBILE_MAX_WIDTH ? 'sp' : 'pc';
+    this.handheld = isHandheld();
+    this.motionLow = this.handheld;
+    this.tier = this.handheld ? 'sp' : 'pc';
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'default', alpha: false });
@@ -267,6 +277,7 @@ export class Engine {
     else if (this.pickTarget.width !== w || this.pickTarget.height !== h) this.pickTarget.setSize(w, h);
     const u = this.material.uniforms;
     u.uPick.value = 1;
+    const thin = u.uThin.value; u.uThin.value = 0;   // pick against every point, even mid-gesture
     const clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
     r.setClearColor(0x000000, 0);
     r.setRenderTarget(this.pickTarget);
@@ -279,7 +290,7 @@ export class Engine {
     r.readRenderTargetPixels(this.pickTarget, x0, y0, bw, bh, buf);
     r.setRenderTarget(null);
     r.setClearColor(clear, alpha);
-    u.uPick.value = 0;
+    u.uPick.value = 0; u.uThin.value = thin;
     this.invalidate();
     let best: number | null = null, bestD = Infinity;
     for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
@@ -426,7 +437,8 @@ export class Engine {
       if (k >= 1) { this.tween = null; this.applyLimits(this.tweenInterior); }
       keep = true;
     }
-    if (this.stepWalk()) keep = true;
+    const walked = this.stepWalk();
+    if (walked) keep = true;
     const changed = this.controls.update();
     if (changed) keep = true;
     // keep camera above floor and target inside the scan volume
@@ -436,7 +448,22 @@ export class Engine {
     t.y = THREE.MathUtils.clamp(t.y, 0, 2.6);
     if (this.camera.position.y < 0.12) this.camera.position.y = 0.12;
 
+    // "moving" for quality: a gesture, a fly-to, a walk step, or a visible camera step. The long tail of orbit
+    // damping (tiny steps for seconds) counts as rest, so the sharp image comes back as soon as motion is slight.
+    const cp = this.camera.position, dist = Math.max(1, cp.distanceTo(this.controls.target));
+    const step = cp.distanceTo(this.lastCam) / dist;
+    this.lastCam.copy(cp);
+    const moving = this.interacting || !!this.tween || walked || step > 0.0015;
+    this.setLow(moving && this.motionLow);
     this.render();
+    if (moving && !this.motionLow && this.lastFrame && now - this.lastFrame < 250) {
+      this.moveFrames.push(now - this.lastFrame);
+      if (this.moveFrames.length >= 30) {
+        const s = [...this.moveFrames].sort((a, b) => a - b);
+        if (s[15] > 30) this.motionLow = true;
+        this.moveFrames = [];
+      }
+    }
     if (this.interacting || keep) {
       if (this.lastFrame && now - this.lastFrame < 120) {
         this.frames.push(now - this.lastFrame);
@@ -446,6 +473,24 @@ export class Engine {
     } else this.lastFrame = 0;
     if ((keep || this.interacting) && !this.raf) this.raf = requestAnimationFrame(this.frame);
   };
+
+  private setLow(on: boolean) {
+    if (on === this.low) return;
+    this.low = on;
+    this.material.uniforms.uThin.value = on ? 1 : 0;
+    this.applyDpr();
+  }
+  private applyDpr() {
+    const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1;
+    this.dpr = this.low ? Math.min(this.baseDpr, 1) : this.baseDpr;
+    this.renderer.setPixelRatio(this.dpr);
+    this.renderer.setSize(w, h, false);
+    this.edl.setSize(this.renderer.domElement.width, this.renderer.domElement.height, this.dpr);
+    const u = this.material.uniforms;
+    u.uScale.value = (h * this.dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
+    u.uMinPx.value = 1.5 * this.dpr;
+    u.uMaxPx.value = 12 * this.dpr;
+  }
 
   private render() {
     this.edl.render(this.renderer, this.scene, this.camera);
@@ -467,21 +512,15 @@ export class Engine {
 
   private resize() {
     const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1;
-    this.dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < MOBILE_MAX_WIDTH ? 1.5 : 2);
-    this.renderer.setPixelRatio(this.dpr);
-    this.renderer.setSize(w, h, false);
-    this.edl.setSize(this.renderer.domElement.width, this.renderer.domElement.height, this.dpr);
+    this.baseDpr = Math.min(window.devicePixelRatio || 1, this.handheld ? 1.5 : 2);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    const u = this.material.uniforms;
-    u.uScale.value = (h * this.dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
-    u.uMinPx.value = 1.5 * this.dpr;
-    u.uMaxPx.value = 12 * this.dpr;
+    this.applyDpr();
     this.invalidate();
   }
 
   private onInteractStart = () => { clearTimeout(this.interactTimer); this.interacting = true; this.invalidate(); };
-  private onInteractEnd = () => { this.interactTimer = window.setTimeout(() => { this.interacting = false; }, 600); };
+  private onInteractEnd = () => { this.interactTimer = window.setTimeout(() => { this.interacting = false; }, 300); };
   private onVis = () => { if (!document.hidden) this.invalidate(); };
   private onLost = (e: Event) => { e.preventDefault(); this.cb.onError('context'); };
 
@@ -587,7 +626,7 @@ export class StoryEngine {
     this.applySize(true);
   }
 
-  private initialDpr() { this.dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < MOBILE_MAX_WIDTH ? 1.5 : 2); }
+  private initialDpr() { this.dpr = Math.min(window.devicePixelRatio || 1, isHandheld() ? 1.5 : 2); }
 
   async start(buf: ArrayBuffer) {
     const g = await parsePoints(buf);

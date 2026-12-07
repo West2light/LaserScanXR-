@@ -21,6 +21,7 @@ uniform float uSparse;
 uniform float uPlan;        // story: unrevealed wall points in a 0.9-1.5 m band stay visible as blueprint lines
 uniform float uCeilLift;    // story: ceiling points rise by this many metres while they fade
 uniform float uCeilScale;   // story: ceiling points drawn smaller (see-through) before they are removed
+uniform float uThin;        // viewer, while the camera moves on slow devices: draw every other point, a bit larger
 attribute vec4 aColor;   // rgb + class byte in alpha
 attribute vec4 aData;    // v4: octahedral normal (xy) + label id (z)
 varying vec3 vColor;
@@ -56,6 +57,7 @@ void main() {
   bool hide = false;
   if (!revealed && !planPt && (uSparse < 0.5 || (gl_VertexID % 12) != 0)) hide = true;
   if (!revealed && planPt) size *= 0.8;
+  if (uThin > 0.5) { if ((gl_VertexID % 2) == 1) hide = true; size *= 1.35; }
   if (ceil && uCeilScale < 0.999) { size *= uCeilScale; if ((gl_VertexID % 3) != 0) hide = true; }   // see-through ceiling
   float fade = max(uHideCeiling, uCeilingFade);
   if (ceil) { if (fade > 0.999) hide = true; else size *= (1.0 - fade); }
@@ -124,6 +126,7 @@ export function createPointsMaterial(maxH: number) {
       uPlan: { value: 0 },
       uCeilLift: { value: 0 },
       uCeilScale: { value: 1 },
+      uThin: { value: 0 },
       uHasData: { value: 0 },
       uShade: { value: 1 },
       uSel: { value: -1 },
