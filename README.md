@@ -1,0 +1,97 @@
+# Point-cloud Web Demo (React + Three.js)
+
+Demo kỹ thuật: hiển thị point cloud quét bằng máy quét laser trên trình duyệt, ưu tiên smartphone.
+Technical demo: a laser-scanned point cloud rendered in the browser with React + Three.js (mobile-first).
+
+> Dữ liệu là bộ dữ liệu **công khai** CRASLAB, không phải dữ liệu đo của khách hàng nào.
+
+## Tính năng
+
+- **Đoạn cuộn 5 bước:** điểm hiện dần từ 13 vị trí đặt máy quét → bỏ trần → camera đi dọc hành lang tới cửa phòng → mở viewer tự do.
+- **Viewer tự do:**
+  - xoay / phóng / di chuyển bằng chuột hoặc cảm ứng;
+  - góc nhìn có sẵn;
+  - màu ảnh thật / theo độ cao, ẩn trần;
+  - 2 mức chất lượng.
+- **Hiển thị:** Eye-Dome Lighting (đổ bóng theo độ sâu, như Potree / CloudCompare).
+- **Tải dữ liệu:**
+  - chỉ tải khi cuộn tới gần đoạn 3D hoặc bấm nút;
+  - trên PC hiện bản nhẹ trước rồi tự thay bằng bản chi tiết.
+- **Dự phòng:** ảnh tĩnh khi bật reduced-motion, không có WebGL2, mất context, tải lỗi hoặc FPS thấp.
+- **Debug:** thêm `#debug` vào URL để xem FPS, số điểm, DPR.
+
+## Dữ liệu
+
+| File | Điểm | Dung lượng | Lưới |
+| --- | ---: | ---: | --- |
+| `data/pointcloud_sp_v3.glb` (điện thoại) | 893.702 | 5,0 MB | 3 cm (trần 6 cm) |
+| `data/pointcloud_pc_v3.glb` (PC) | 3.221.052 | 17,1 MB | 1,5 cm (trần 3,5 cm) |
+
+GLB dạng điểm (`mode: POINTS`), nén meshopt + KHR_mesh_quantization. Kênh alpha của màu chứa 1 byte:
+- bit 7 = cờ trần;
+- bit 0–6 = thời điểm hiện trong đoạn cuộn.
+
+**Nguồn:** CRASLAB annotated point cloud — INESC TEC / FEUP, doi:[10.5281/zenodo.7948116](https://doi.org/10.5281/zenodo.7948116). Vùng dùng trong demo: hành lang H + phòng R1, R2. Giấy phép: xem trang dataset; Zenodo và INESC TEC ghi khác nhau (CC BY 4.0 / CC BY-SA), cần xác nhận trước khi dùng ngoài mục đích demo.
+
+### Tạo lại dữ liệu
+
+File gốc (`CRASLAB_full.laz`, ~1,5 GB, 584.701.977 điểm) không nằm trong repo.
+
+```bash
+pip install "laspy[lazrs]" numpy
+# 1. Cắt vùng + giữ 1 điểm / ô 1 cm (chạy theo từng phần, rồi gộp)
+python3 scripts/extract_dense.py part CRASLAB_full.laz 0 120000000 p0.npz   # lặp lại với start tăng dần
+python3 scripts/extract_dense.py merge data/dense_1cm.npz p*.npz
+# 2. Đổi sang hệ tọa độ của demo, gắn cờ trần + thời điểm hiện
+python3 scripts/dense_prep.py
+# 3. Tạo từng tier rồi nén
+N=sp V=0.03 VC=0.06 python3 scripts/dense_tiers.py && npx gltfpack -i sp_raw.glb -o data/pointcloud_sp_v3.glb -cc -kn -km
+N=pc V=0.015 VC=0.035 python3 scripts/dense_tiers.py && npx gltfpack -i pc_raw.glb -o data/pointcloud_pc_v3.glb -cc -kn -km
+```
+
+Lưu ý:
+- `src/scene.json` chứa offset tọa độ, camera, marker cửa và vị trí đặt máy; dữ liệu mới phải dùng đúng offset này.
+- Màu: `CRASLAB_full.laz` lưu 8-bit; một số bản chuyển đổi khác lưu 16-bit (×257). `extract_dense.py` tự nhận dạng.
+
+## Chạy và build
+
+```bash
+npm ci
+VITE_DATA_BASE=./data/ npm run dev        # dev, đọc GLB từ /data
+```
+
+**Bản host tĩnh (Vercel...):**
+
+```bash
+VITE_DATA_BASE=./data/ npx vite build --outDir vercel-dist --emptyOutDir
+cp -r data vercel-dist/data && cp deploy/vercel.json vercel-dist/
+cd vercel-dist && vercel deploy        # preview; thêm --prod cho production
+```
+
+`deploy/vercel.json` đặt header `noindex` và cache cho `/data` và `/assets`.
+
+**Bản Claude Artifact:** build không có `VITE_DATA_BASE`. GLB được upload làm asset của artifact và đọc qua `/_blob/<id>` (xem `src/config.ts`).
+
+## Cấu trúc
+
+```
+src/
+  App.tsx              trang chính (hero, đoạn cuộn, ghi công)
+  story/               đoạn cuộn: tiến độ cuộn, camera keyframe, uniform theo tiến độ
+  viewer/engine.ts     Engine (viewer tự do) + StoryEngine (đoạn cuộn), đọc GLB
+  viewer/edl.ts        Eye-Dome Lighting
+  viewer/pointsMaterial.ts  shader điểm (kích thước theo khoảng cách, màu, ẩn trần, hiệu ứng quét)
+  data/cache.ts        cache ArrayBuffer GLB dùng chung
+  scene.json           offset, camera, marker, vị trí đặt máy, keyframe
+scripts/               xử lý dữ liệu (Python) + e2e (Playwright)
+tools/pts_to_glb.py    chuyển ASCII point cloud → GLB điểm (công cụ ban đầu)
+data/                  2 file GLB dùng cho demo
+deploy/vercel.json
+```
+
+## Giới hạn hiện tại
+
+- Chỉ một phần nhỏ của bản quét (hành lang + 2 phòng).
+- Nhãn lớp của dataset bị mất trong file chuyển đổi, nên trần được lọc theo độ cao.
+- Vòng tròn trống trên sàn là vị trí đặt máy quét: máy không quét được vùng ngay bên dưới.
+- FPS trên điện thoại thật chưa được đo.

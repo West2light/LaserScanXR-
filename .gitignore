@@ -1,0 +1,12 @@
+node_modules/
+dist/
+vercel-dist/
+.vercel/
+.env*
+work/
+work2/
+*.npz
+*.laz
+*.las
+*.asc
+__pycache__/

@@ -1,0 +1,12 @@
+{
+  "cleanUrls": true,
+  "headers": [
+    { "source": "/data/(.*)", "headers": [
+      { "key": "Content-Type", "value": "model/gltf-binary" },
+      { "key": "Cache-Control", "value": "public, max-age=86400" } ] },
+    { "source": "/assets/(.*)", "headers": [
+      { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" } ] },
+    { "source": "/(.*)", "headers": [
+      { "key": "X-Robots-Tag", "value": "noindex, nofollow" } ] }
+  ]
+}
