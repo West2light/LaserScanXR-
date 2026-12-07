@@ -63,10 +63,11 @@ def run(p, tag, vw, vh, scale, ids):
     b.close()
     return {'logs': logs, 'small_buttons': [s for s in sizes if s[2] < 40 or s[1] < 40]}
 
-with sync_playwright() as p:
-    which = [a for a in sys.argv[1:] if a in ('desktop', 'mobile')] or ['desktop', 'mobile']
-    only = [a for a in sys.argv[1:] if a not in ('desktop', 'mobile')]
-    res = {}
-    if 'desktop' in which: res['desktop'] = run(p, 'desktop', 1440, 900, 1, only or [i for i, _ in IDS])
-    if 'mobile' in which: res['mobile'] = run(p, 'mobile', 390, 844, 2, only or [i for i, _ in IDS])
-print(json.dumps(res, ensure_ascii=False, indent=1))
+if __name__ == '__main__':
+    with sync_playwright() as p:
+        which = [a for a in sys.argv[1:] if a in ('desktop', 'mobile')] or ['desktop', 'mobile']
+        only = [a for a in sys.argv[1:] if a not in ('desktop', 'mobile')]
+        res = {}
+        if 'desktop' in which: res['desktop'] = run(p, 'desktop', 1440, 900, 1, only or [i for i, _ in IDS])
+        if 'mobile' in which: res['mobile'] = run(p, 'mobile', 390, 844, 2, only or [i for i, _ in IDS])
+    print(json.dumps(res, ensure_ascii=False, indent=1))

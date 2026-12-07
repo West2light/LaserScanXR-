@@ -109,7 +109,7 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
         <button ref={closeRef} type="button" className="vbtn close" onClick={onClose} aria-label="3Dビューアを閉じる">閉じる ✕</button>
       </div>
 
-      {hint && !prog && <p className="vhint">ドラッグで回転 ・ ピンチ／ホイールで拡大 ・ 2本指で移動</p>}
+      {hint && !prog && <p className="vhint">ドラッグで回転 ・ ホイール／ピンチで近づく・そのまま奥へ進む ・ 2本指で移動</p>}
 
       {prog && (
         <div className="vload" role="status" aria-live="polite">

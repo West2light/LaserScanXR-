@@ -50,7 +50,7 @@ export class EDLPass {
   private mat: THREE.ShaderMaterial;
   enabled = true;
 
-  constructor(bg: number, strength = 0.45, radius = 1.4) {
+  constructor(bg: number, strength = 0.25, radius = 1.0) {
     this.target = new THREE.WebGLRenderTarget(1, 1, {
       depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
       depthBuffer: true,

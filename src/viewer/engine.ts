@@ -26,6 +26,12 @@ export const INTERIORS: Interior[] = scene.interiors;
 const INTERIOR_LOOK = 0.4;
 const ORBIT_LIMITS = { min: 0.4, max: 38, minPolar: 0, maxPolar: Math.PI * 0.495 };
 const INTERIOR_LIMITS = { min: 0.15, max: 1.2, minPolar: Math.PI * 0.1, maxPolar: Math.PI * 0.9 };
+/** Below this orbit distance, zooming in turns into walking forward (camera and target move together). */
+const WALK_FROM = 1.2;
+/** Metres per wheel notch (or per ~40 px of pinch spread) when walking. Shift = 3x. */
+const WALK_STEP = 0.35;
+/** Fraction of the pending walk applied per frame (smooths wheel steps). */
+const WALK_SMOOTH = 0.22;
 export interface HotspotEl { el: HTMLElement; pos: THREE.Vector3 }
 
 const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -110,6 +116,10 @@ export class Engine {
   tier: Tier;
   interior = false;
   private tweenInterior = false;
+  private walkPending = new THREE.Vector3();
+  private raycaster = new THREE.Raycaster();
+  private pinch: null | { d: number } = null;
+  private wheelRoot: HTMLElement;
 
   constructor(private host: HTMLElement, private cb: Callbacks, private tapTime: number) {
     this.tier = window.innerWidth < MOBILE_MAX_WIDTH ? 'sp' : 'pc';
@@ -135,6 +145,14 @@ export class Engine {
     this.material = createPointsMaterial(Math.max(2.6, b.max[1]));
 
     const c = new OrbitControls(this.camera, cv);
+    c.enableZoom = false;            // wheel and pinch are handled by walk(): zoom in, then walk through
+    // listen on the viewer root so the wheel also works over hotspot / room labels drawn on top of the canvas
+    this.wheelRoot = host.parentElement ?? cv;
+    this.wheelRoot.addEventListener('wheel', this.onWheel, { passive: false });
+    cv.addEventListener('touchstart', this.onTouch, { passive: true });
+    cv.addEventListener('touchmove', this.onTouch, { passive: true });
+    cv.addEventListener('touchend', this.onTouch, { passive: true });
+    cv.addEventListener('touchcancel', this.onTouch, { passive: true });
     c.enableDamping = true;
     c.dampingFactor = 0.09;
     this.controls = c;
@@ -205,6 +223,7 @@ export class Engine {
     let t1 = v3(p.target);
     if (interior) t1 = p1.clone().add(t1.sub(p1).normalize().multiplyScalar(INTERIOR_LOOK));
     this.interior = interior;
+    this.walkPending.set(0, 0, 0);
     if (fit && this.camera.aspect < 1) p1.sub(t1).multiplyScalar(1 + (1 - this.camera.aspect) * 0.8).add(t1); // portrait: back off to fit the whole scan
     if (instant || reduce()) {
       this.tween = null;
@@ -229,6 +248,82 @@ export class Engine {
     if (h) this.applyPreset(h.camera);
   }
 
+  // ---- zoom / walk
+  /**
+   * n > 0 moves in, n < 0 moves out (one wheel notch = 1). Far from the target this is an ordinary
+   * dolly; once closer than WALK_FROM it switches to interior mode and walks camera + target together
+   * toward the cursor (ndc), so the user can go through a door and on into a room.
+   */
+  walk(n: number, ndc?: THREE.Vector2) {
+    if (!n || this.tween) return;
+    const cam = this.camera.position, tgt = this.controls.target;
+    if (!this.interior) {
+      const dist = cam.distanceTo(tgt);
+      if (n < 0 || dist > WALK_FROM + 1e-3) {
+        const nd = n > 0 ? Math.max(dist * Math.pow(0.82, n), WALK_FROM)
+          : Math.min(dist * Math.pow(0.82, n), ORBIT_LIMITS.max);
+        cam.sub(tgt).setLength(nd).add(tgt);
+        this.controls.update(); this.invalidate();
+        return;
+      }
+      // close enough: switch to look-around-in-place and start walking
+      const dir = tgt.clone().sub(cam).normalize();
+      tgt.copy(cam).addScaledVector(dir, INTERIOR_LOOK);
+      this.interior = true;
+      this.applyLimits(true);
+    }
+    let dir: THREE.Vector3;
+    if (ndc && n > 0) {
+      this.raycaster.setFromCamera(ndc, this.camera);
+      dir = this.raycaster.ray.direction.clone();
+    } else dir = tgt.clone().sub(cam).normalize();
+    this.walkPending.addScaledVector(dir, WALK_STEP * n);
+    this.walkPending.clampLength(0, 6);
+    this.invalidate();
+  }
+
+  private ndc(clientX: number, clientY: number) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -(((clientY - r.top) / r.height) * 2 - 1));
+  }
+
+  private onWheel = (e: WheelEvent) => {
+    const t = e.target as Element | null;
+    if (t !== this.renderer.domElement && !t?.closest?.('.hslayer')) return; // toolbars etc. keep their own wheel
+    e.preventDefault();
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
+    const n = THREE.MathUtils.clamp(-dy / 100, -3, 3) * (e.shiftKey ? 3 : 1);
+    this.walk(n, this.ndc(e.clientX, e.clientY));
+  };
+
+  private onTouch = (e: TouchEvent) => {
+    if (e.touches.length !== 2) { this.pinch = null; return; }
+    const a = e.touches[0], b = e.touches[1];
+    const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (!this.pinch || e.type === 'touchstart') { this.pinch = { d }; return; }
+    const n = (d - this.pinch.d) / 40; // ~40 px of spread = one wheel notch
+    if (Math.abs(n) < 0.2) return;
+    this.pinch.d = d;
+    this.walk(n, this.ndc((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2));
+  };
+
+  /** Apply part of the pending walk; keeps the camera inside the scan (+0.5 m) and between knee and ceiling height. */
+  private stepWalk(): boolean {
+    if (this.walkPending.lengthSq() < 1e-6) { this.walkPending.set(0, 0, 0); return false; }
+    const d = this.walkPending.clone().multiplyScalar(WALK_SMOOTH);
+    this.walkPending.sub(d);
+    const cam = this.camera.position, before = cam.clone();
+    cam.add(d);
+    const b = this.bounds;
+    cam.x = THREE.MathUtils.clamp(cam.x, b.min.x - 0.5, b.max.x + 0.5);
+    cam.z = THREE.MathUtils.clamp(cam.z, b.min.z - 0.5, b.max.z + 0.5);
+    cam.y = THREE.MathUtils.clamp(cam.y, 0.3, 2.45);
+    const moved = cam.clone().sub(before);
+    this.controls.target.add(moved);
+    if (moved.lengthSq() < 1e-8) this.walkPending.set(0, 0, 0); // hit a limit
+    return true;
+  }
+
   // ---- loop
   invalidate = () => {
     this.dirty = true;
@@ -248,6 +343,7 @@ export class Engine {
       if (k >= 1) { this.tween = null; this.applyLimits(this.tweenInterior); }
       keep = true;
     }
+    if (this.stepWalk()) keep = true;
     const changed = this.controls.update();
     if (changed) keep = true;
     // keep camera above floor and target inside the scan volume
@@ -324,7 +420,10 @@ export class Engine {
     clearTimeout(this.interactTimer);
     this.ro.disconnect();
     document.removeEventListener('visibilitychange', this.onVis);
-    this.renderer.domElement.removeEventListener('webglcontextlost', this.onLost);
+    const cv = this.renderer.domElement;
+    cv.removeEventListener('webglcontextlost', this.onLost);
+    this.wheelRoot.removeEventListener('wheel', this.onWheel);
+    for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) cv.removeEventListener(t, this.onTouch);
     this.controls.dispose();
     this.removePoints();
     this.material.dispose();
