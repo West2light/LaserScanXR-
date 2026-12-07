@@ -244,3 +244,17 @@ button.roomlabel.link { pointer-events: auto; cursor: pointer; min-height: 32px;
 }
 .story-counter { display: flex; flex-direction: column; gap: 4px; }
 .story-counter small { font: 400 11px/1.2 var(--font-body); color: #aab6bd; }
+
+/* ---- full screen + phone toolbar (視点 / リセット / 表示) ---- */
+.vtop-r { display: flex; gap: 8px; pointer-events: auto; }
+.fsbtn { display: inline-flex; align-items: center; gap: 6px; }
+.fsbtn span[aria-hidden] { font-size: 17px; line-height: 1; }
+.vtools .gl { display: none; }
+.vtools.compact { flex-wrap: nowrap; }
+.vtools.compact .imenu-btn { max-width: 52vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imenu.tmenu { flex-direction: column; flex-wrap: nowrap; gap: 6px; min-width: 0; width: max-content; max-width: calc(100% - 16px); }
+.tmenu .grp { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.tmenu .gl { display: inline-block; width: 3.2em; flex: none; font: 500 11px/1 var(--font-mono); letter-spacing: 0.08em; color: #aab6bd; }
+.tmenu .vbtn { min-height: 40px; padding: 0 12px; }
+@media (max-width: 768px) { .imenu.tmenu { width: auto; max-width: none; } }
+.vbtn.fsbtn[aria-pressed='true'] { background: var(--v-panel); border-color: var(--v-line); color: var(--v-ink); font-weight: 500; }

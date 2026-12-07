@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import poster from './assets/poster.webp';
-import { ASSETS, ATTRIBUTION_DOI } from './config';
+import { ASSETS, ATTRIBUTION_DOI, isHandheld } from './config';
+import { enterFullscreen, exitFullscreen } from './fullscreen';
 import Story from './story/Story';
 
 const Viewer = lazy(() => import('./viewer/Viewer'));
@@ -37,11 +38,13 @@ export default function App() {
     setInitial(preset);
     if (!hasWebGL2()) { setFail('webgl'); return; }
     opener.current = document.activeElement as HTMLElement | null;
+    // phones: the 3D view takes the whole screen (hides the address bar); must be requested inside the tap
+    if (isHandheld()) enterFullscreen();
     setTap(performance.now());
     setOpen(true);
   }, []);
-  const close = useCallback(() => { setOpen(false); setTimeout(() => (opener.current ?? btn.current)?.focus({ preventScroll: true }), 0); }, []);
-  const onFail = useCallback((k: FailKind) => { setOpen(false); setFail(k); }, []);
+  const close = useCallback(() => { exitFullscreen(); setOpen(false); setTimeout(() => (opener.current ?? btn.current)?.focus({ preventScroll: true }), 0); }, []);
+  const onFail = useCallback((k: FailKind) => { exitFullscreen(); setOpen(false); setFail(k); }, []);
 
   const mainRef = useRef<HTMLDivElement>(null);
   useEffect(() => {

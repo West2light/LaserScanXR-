@@ -4,6 +4,7 @@ import { Engine, INTERIORS, type PresetKey, type Stats } from './engine';
 import { ASSETS, isHandheld, isLight, scopeOf, tierFor, type Scope, type Tier } from '../config';
 import scene from '../scene.json';
 import { CLASSES } from './classes';
+import { canFullscreen, enterFullscreen, exitFullscreen, isFullscreen, onFullscreenChange } from '../fullscreen';
 
 export type FailKind = 'webgl' | 'context' | 'load';
 interface Props { initial: PresetKey; tapTime: number; debug: boolean; onClose(): void; onFail(kind: FailKind): void }
@@ -38,6 +39,7 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
   // the toolbar scrolls (overflow), so the menu lives outside it and is placed above the button
   const toggleMenu = () => {
     if (menuOpen) { setMenuOpen(false); return; }
+    setToolsOpen(false);
     const r = rootRef.current?.getBoundingClientRect(), b = menuBtnRef.current?.getBoundingClientRect();
     if (r && b) setMenuPos({ left: b.left + b.width / 2 - r.left, bottom: r.bottom - b.top + 8 });
     setMenuOpen(true);
@@ -58,6 +60,33 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
   const [hideCeil, setHideCeil] = useState(true);
   const [hint, setHint] = useState(true);
   const [handheld, setHandheld] = useState(isHandheld);
+  const [fs, setFs] = useState(isFullscreen);
+  useEffect(() => onFullscreenChange(() => setFs(isFullscreen())), []);
+  // phones: the settings (範囲・色・天井・品質) fold into one 表示 popover so the toolbar is three buttons
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsOpenRef = useRef(false); toolsOpenRef.current = toolsOpen;
+  const toolsBtnRef = useRef<HTMLButtonElement>(null);
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const [toolsPos, setToolsPos] = useState<{ left: number; bottom: number } | null>(null);
+  const toggleTools = () => {
+    if (toolsOpen) { setToolsOpen(false); return; }
+    setMenuOpen(false);
+    const r = rootRef.current?.getBoundingClientRect(), b = toolsBtnRef.current?.getBoundingClientRect();
+    if (r && b) setToolsPos({ left: b.left + b.width / 2 - r.left, bottom: r.bottom - b.top + 8 });
+    setToolsOpen(true);
+  };
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const away = (ev: PointerEvent) => {
+      const t = ev.target as Node;
+      if (!toolsRef.current?.contains(t) && !toolsBtnRef.current?.contains(t)) setToolsOpen(false);
+    };
+    const close = () => setToolsOpen(false);
+    document.addEventListener('pointerdown', away);
+    window.addEventListener('resize', close);
+    return () => { document.removeEventListener('pointerdown', away); window.removeEventListener('resize', close); };
+  }, [toolsOpen]);
+  useEffect(() => { if (!handheld) setToolsOpen(false); }, [handheld]);
   const [legendOpen, setLegendOpen] = useState(() => !isHandheld());   // phones: one-row strip, folded until asked for
   useEffect(() => {
     const on = () => setHandheld(isHandheld());
@@ -117,6 +146,7 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
     const k = (ev: KeyboardEvent) => {
       if (ev.key !== 'Escape') return;
       if (menuOpenRef.current) { setMenuOpen(false); menuBtnRef.current?.focus(); return; }
+      if (toolsOpenRef.current) { setToolsOpen(false); toolsBtnRef.current?.focus(); return; }
       onClose();
     };
     window.addEventListener('keydown', k);
@@ -157,6 +187,30 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
   };
   const viewLabel = activeIn ? INTERIORS.find((v) => v.id === activeIn)?.label ?? ''
     : PRESETS.find((p) => p.key === active)?.label ?? '';
+  const settings = (
+    <>
+      <div className="grp" role="group" aria-label="範囲">
+        <span className="gl">範囲</span>
+        <button type="button" className="vbtn" aria-pressed={scope === 'rooms'} onClick={() => changeScope('rooms')}>3部屋</button>
+        <button type="button" className="vbtn" aria-pressed={scope === 'building'} onClick={() => changeScope('building')}>全館</button>
+      </div>
+      <div className="grp" role="group" aria-label="色">
+        <span className="gl">色</span>
+        <button type="button" className="vbtn" aria-pressed={colorMode === 0} onClick={() => setColorMode(0)}>実写</button>
+        {labels && <button type="button" className="vbtn" aria-pressed={colorMode === 2} onClick={() => setColorMode(2)}>分類</button>}
+        <button type="button" className="vbtn" aria-pressed={colorMode === 1} onClick={() => setColorMode(1)}>高さ</button>
+      </div>
+      <div className="grp" role="group" aria-label="天井">
+        <span className="gl">天井</span>
+        <button type="button" className="vbtn" aria-pressed={hideCeil} onClick={() => { setHideCeil(!hideCeil); engine.current?.setHideCeiling(!hideCeil); }}>天井を隠す</button>
+      </div>
+      <div className="grp" role="group" aria-label="品質">
+        <span className="gl">品質</span>
+        <button type="button" className="vbtn" aria-pressed={isLight(tier)} onClick={() => changeTier(tierFor(scope, true))}>軽量</button>
+        <button type="button" className="vbtn" aria-pressed={!isLight(tier)} onClick={() => changeTier(tierFor(scope, false))}>詳細</button>
+      </div>
+    </>
+  );
   const pct = prog && prog.total ? Math.min(100, (prog.got / prog.total) * 100) : 0;
 
   return (
@@ -179,7 +233,15 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
 
       <div className="vtop">
         <div className="vtitle"><strong>点群デモ</strong><span>{bgPct !== null ? `詳細データを読み込み中 ${Math.round(bgPct)}%` : '公開データによる技術検証デモ'}</span></div>
-        <button ref={closeRef} type="button" className="vbtn close" onClick={onClose} aria-label="3Dビューアを閉じる">閉じる ✕</button>
+        <div className="vtop-r">
+          {canFullscreen() && (
+            <button type="button" className="vbtn fsbtn" aria-pressed={fs} onClick={() => (fs ? exitFullscreen() : enterFullscreen())}
+              aria-label={fs ? '全画面を終了' : '全画面で表示'} title={fs ? '全画面を終了' : '全画面で表示'}>
+              <span aria-hidden="true">{fs ? '⤡' : '⛶'}</span>{!handheld && <span>{fs ? '全画面を終了' : '全画面'}</span>}
+            </button>
+          )}
+          <button ref={closeRef} type="button" className="vbtn close" onClick={onClose} aria-label="3Dビューアを閉じる">閉じる ✕</button>
+        </div>
       </div>
 
       {hint && !prog && <p className="vhint">ドラッグで回転 ・ ホイール／ピンチで近づく・そのまま奥へ進む ・ 2本指で移動{labels ? ' ・ クリックで物の名前' : ''}</p>}
@@ -246,32 +308,26 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
             ))}
           </div>
         )}
-      <div className="vtools">
+      {toolsOpen && (
+        <div ref={toolsRef} className="imenu tmenu" role="group" aria-label="表示の設定" style={toolsPos ?? undefined}>{settings}</div>
+      )}
+      <div className={'vtools' + (handheld ? ' compact' : '')}>
         <div className="grp imenu-wrap">
           <button ref={menuBtnRef} type="button" className="vbtn imenu-btn" aria-haspopup="menu" aria-expanded={menuOpen}
             aria-pressed={!!viewLabel} onClick={toggleMenu}>
             視点{viewLabel ? `：${viewLabel}` : ''} <span aria-hidden="true">{menuOpen ? '▴' : '▾'}</span>
           </button>
         </div>
-        <div className="grp" role="group" aria-label="範囲">
-          <button type="button" className="vbtn" aria-pressed={scope === 'rooms'} onClick={() => changeScope('rooms')}>3部屋</button>
-          <button type="button" className="vbtn" aria-pressed={scope === 'building'} onClick={() => changeScope('building')}>全館</button>
-        </div>
         <div className="grp">
           <button type="button" className="vbtn" onClick={() => fly('overview')}>リセット</button>
         </div>
-        <div className="grp" role="group" aria-label="色">
-          <button type="button" className="vbtn" aria-pressed={colorMode === 0} onClick={() => setColorMode(0)}>実写</button>
-          {labels && <button type="button" className="vbtn" aria-pressed={colorMode === 2} onClick={() => setColorMode(2)}>分類</button>}
-          <button type="button" className="vbtn" aria-pressed={colorMode === 1} onClick={() => setColorMode(1)}>高さ</button>
-        </div>
-        <div className="grp">
-          <button type="button" className="vbtn" aria-pressed={hideCeil} onClick={() => { setHideCeil(!hideCeil); engine.current?.setHideCeiling(!hideCeil); }}>天井を隠す</button>
-        </div>
-        <div className="grp" role="group" aria-label="品質">
-          <button type="button" className="vbtn" aria-pressed={isLight(tier)} onClick={() => changeTier(tierFor(scope, true))}>軽量</button>
-          <button type="button" className="vbtn" aria-pressed={!isLight(tier)} onClick={() => changeTier(tierFor(scope, false))}>詳細</button>
-        </div>
+        {handheld ? (
+          <div className="grp">
+            <button ref={toolsBtnRef} type="button" className="vbtn imenu-btn" aria-haspopup="true" aria-expanded={toolsOpen} onClick={toggleTools}>
+              表示 <span aria-hidden="true">{toolsOpen ? '▴' : '▾'}</span>
+            </button>
+          </div>
+        ) : settings}
       </div>
 
       {debug && (
