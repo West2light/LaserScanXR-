@@ -15,6 +15,7 @@ Technical demo: a laser-scanned point cloud rendered in the browser with React +
   - nhóm nút 「室内」: 6 góc nhìn trong phòng R2 / R1 (từ cửa vào, góc gần, góc xa); bấm nhãn R1 / R2 trên cảnh cũng bay tới góc nhìn cửa vào của phòng đó; sau khi tới nơi, kéo chuột để nhìn quanh tại chỗ (như góc nhìn thứ nhất), lăn chuột / chụm hai ngón để đi tới hoặc lùi lại (giữ Shift để đi nhanh); chọn 全体 / 廊下 / 搬入経路 hoặc điểm cửa thì trở lại chế độ xoay quanh như cũ;
   - màu: 実写 (ảnh thật, có đổ sáng tối theo hướng bề mặt) / 分類 (tô màu theo nhãn của bộ dữ liệu, kèm bảng chú thích; bấm một mục để làm nổi lớp đó) / 高さ (theo độ cao); ẩn trần;
   - bấm (hoặc chạm) vào một vật: hiện tên lớp của vật đó (ví dụ 「ウォーターサーバー」), các lớp khác mờ đi;
+  - 範囲: 3部屋 / 全館 (toàn bộ toà nhà);
   - 2 mức chất lượng.
 - **Hiển thị:**
   - Eye-Dome Lighting (viền tối ở chỗ độ sâu thay đổi, như Potree / CloudCompare);
@@ -31,6 +32,10 @@ Technical demo: a laser-scanned point cloud rendered in the browser with React +
 | --- | ---: | ---: | --- |
 | `data/pointcloud_sp_v4.glb` (điện thoại) | 895.153 | 6,8 MB | 3 cm (trần 6 cm) |
 | `data/pointcloud_pc_v4.glb` (PC) | 3.227.091 | 23,0 MB | 1,5 cm (trần 3,5 cm) |
+| `data/pointcloud_building_sp_v4.glb` (toàn nhà, điện thoại) | 1.057.712 | 8,3 MB | 4 cm (trần 9 cm) |
+| `data/pointcloud_building_pc_v4.glb` (toàn nhà, PC) | 3.749.306 | 27,5 MB | 2 cm (trần 5 cm) |
+
+Nút 「範囲」 trong viewer chuyển giữa 3 phòng (H + R1 + R2, lưới dày) và toàn nhà (mọi phòng của bộ dữ liệu, lưới thưa hơn để file vẫn dưới ~30 MB). Toàn nhà tạo bằng `BBOX=full VOX=0.012 python3 scripts/extract_dense.py ...` trên file LAZ đầy đủ có nhãn, rồi chạy bước 2–3 như dưới với V=0.04/VC=0.09 (điện thoại) và V=0.02/VC=0.05 (PC).
 
 GLB dạng điểm (`mode: POINTS`), nén meshopt + KHR_mesh_quantization.
 - `COLOR_0`: RGB + 1 byte ở kênh alpha (bit 7 = cờ trần; bit 0–6 = thời điểm hiện trong đoạn cuộn).

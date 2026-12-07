@@ -6,7 +6,14 @@ const DATA_BASE: string | undefined = import.meta.env.VITE_DATA_BASE;
 export const ASSETS = {
   sp: { url: DATA_BASE ? DATA_BASE + 'pointcloud_sp_v4.glb' : '/_blob/bb3bc7e1ccb4a2b0720315d3ca256058', bytes: 6798116, points: 895153, pointSize: 0.042 },
   pc: { url: DATA_BASE ? DATA_BASE + 'pointcloud_pc_v4.glb' : '/_blob/4a851912d52fb085c2674153630c3bc8', bytes: 23014584, points: 3227091, pointSize: 0.022 },
+  // whole building (all rooms of the public dataset), coarser grid so the files stay web-sized
+  bsp: { url: DATA_BASE ? DATA_BASE + 'pointcloud_building_sp_v4.glb' : '/_blob/b605bcfe098a5be25fc62e9c5886aa7d', bytes: 8284236, points: 1057712, pointSize: 0.056 },
+  bpc: { url: DATA_BASE ? DATA_BASE + 'pointcloud_building_pc_v4.glb' : '/_blob/a590ab0f4e92c0d717f75ce310000db1', bytes: 27520908, points: 3749306, pointSize: 0.028 },
 } as const;
+export type Scope = 'rooms' | 'building';
+export const tierFor = (scope: Scope, light: boolean): Tier => (scope === 'building' ? (light ? 'bsp' : 'bpc') : light ? 'sp' : 'pc');
+export const isLight = (t: Tier) => t === 'sp' || t === 'bsp';
+export const scopeOf = (t: Tier): Scope => (t === 'bsp' || t === 'bpc' ? 'building' : 'rooms');
 export type Tier = keyof typeof ASSETS;
 export const MOBILE_MAX_WIDTH = 768;
 export const ATTRIBUTION_DOI = 'https://doi.org/10.5281/zenodo.7948116';

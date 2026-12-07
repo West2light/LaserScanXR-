@@ -9,8 +9,15 @@ The LAS classification (label id from asc_to_laz.py) is stored as `l`.
 """
 import sys, numpy as np
 
+import os
+# Env overrides: BBOX="xmin,ymin,zmin,xmax,ymax,zmax" (or "full" = whole building), VOX=voxel size in metres
+_b = os.environ.get('BBOX', '')
 BBOX = (7.72, -4.18, -1.26, 18.185, 13.96, 1.565)   # same as CRASLAB_H_R2_R1_4M_crop.laz
-VOX = 0.01
+if _b == 'full':
+    BBOX = (-0.5, -4.7, -2.6, 18.9, 20.8, 3.8)       # CRASLAB annotated, whole building
+elif _b:
+    BBOX = tuple(float(v) for v in _b.split(','))
+VOX = float(os.environ.get('VOX', '0.01'))
 NX = int((BBOX[3] - BBOX[0]) / VOX) + 2
 NY = int((BBOX[4] - BBOX[1]) / VOX) + 2
 NZ = int((BBOX[5] - BBOX[2]) / VOX) + 2
@@ -57,7 +64,7 @@ def merge(out, parts):
     cols = [np.concatenate([d[c] for d in data]) for c in ('k', 'x', 'y', 'z', 'r', 'g', 'b', 'l')]
     k, x, y, z, r_, g_, b_, l_ = dedupe(*cols)
     np.savez(out, x=x, y=y, z=z, r=r_, g=g_, b=b_, l=l_)
-    print(f'merged {len(k):,} points at {VOX*100:.0f} cm')
+    print(f'merged {len(k):,} points at {VOX*100:.1f} cm')
 
 if __name__ == '__main__':
     if sys.argv[1] == 'part':

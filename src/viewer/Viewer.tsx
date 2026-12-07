@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Engine, INTERIORS, type PresetKey, type Stats } from './engine';
-import { ASSETS, type Tier } from '../config';
+import { ASSETS, isLight, scopeOf, tierFor, type Scope, type Tier } from '../config';
 import scene from '../scene.json';
 import { CLASSES } from './classes';
 
@@ -101,6 +101,15 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
   const legend = labels ? CLASSES.filter((c) => c.id > 0 && labels[c.id] > 0).sort((a, b) => labels[b.id] - labels[a.id]) : [];
   const fly = (k: PresetKey) => { setActive(k); setActiveIn(null); engine.current?.flyTo(k); };
   const flyIn = (id: string) => { setActive(null); setActiveIn(id); engine.current?.flyToInterior(id); };
+  const scope: Scope = scopeOf(tier);
+  const changeScope = (sc: Scope) => {
+    if (sc === scope || !engine.current) return;
+    const e = engine.current, t = tierFor(sc, isLight(tier));
+    clearPick(); setActive('overview'); setActiveIn(null);
+    bgRef.current = false; setBgPct(null);
+    setTier(t); setProg({ got: 0, total: ASSETS[t].bytes });
+    e.load(t).then(() => { if (engine.current === e) e.flyTo('overview'); });
+  };
   const changeTier = (t: Tier) => {
     if (t === tier || !engine.current) return;
     bgRef.current = false; setBgPct(null);
@@ -161,7 +170,7 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
 
       {prog && (
         <div className="vload" role="status" aria-live="polite">
-          <div className="vload-t">点群を読み込み中（{tier === 'sp' ? '軽量' : '詳細'}）</div>
+          <div className="vload-t">点群を読み込み中（{scope === 'building' ? '全館・' : ''}{isLight(tier) ? '軽量' : '詳細'}）</div>
           <div className="bar"><i style={{ width: pct + '%' }} /></div>
           <div className="vload-n">{mb(prog.got)} / {mb(prog.total || ASSETS[tier].bytes)} MB</div>
         </div>
@@ -178,6 +187,10 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
             </div>
           ))}
         </div>
+        <div className="grp" role="group" aria-label="範囲">
+          <button type="button" className="vbtn" aria-pressed={scope === 'rooms'} onClick={() => changeScope('rooms')}>3部屋</button>
+          <button type="button" className="vbtn" aria-pressed={scope === 'building'} onClick={() => changeScope('building')}>全館</button>
+        </div>
         <div className="grp" role="group" aria-label="視点">
           {PRESETS.map((p) => (
             <button key={p.key} type="button" className="vbtn" aria-pressed={active === p.key} onClick={() => fly(p.key)}>{p.label}</button>
@@ -193,8 +206,8 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
           <button type="button" className="vbtn" aria-pressed={hideCeil} onClick={() => { setHideCeil(!hideCeil); engine.current?.setHideCeiling(!hideCeil); }}>天井を隠す</button>
         </div>
         <div className="grp" role="group" aria-label="品質">
-          <button type="button" className="vbtn" aria-pressed={tier === 'sp'} onClick={() => changeTier('sp')}>軽量</button>
-          <button type="button" className="vbtn" aria-pressed={tier === 'pc'} onClick={() => changeTier('pc')}>詳細</button>
+          <button type="button" className="vbtn" aria-pressed={isLight(tier)} onClick={() => changeTier(tierFor(scope, true))}>軽量</button>
+          <button type="button" className="vbtn" aria-pressed={!isLight(tier)} onClick={() => changeTier(tierFor(scope, false))}>詳細</button>
         </div>
       </div>
 

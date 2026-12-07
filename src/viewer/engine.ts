@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { EDLPass } from './edl';
 import { createPointsMaterial } from './pointsMaterial';
-import { ASSETS, MOBILE_MAX_WIDTH, type Tier } from '../config';
+import { ASSETS, MOBILE_MAX_WIDTH, scopeOf, type Scope, type Tier } from '../config';
 import { fetchGlb } from '../data/cache';
 import { CameraPath, type Keyframe } from '../story/cameraPath';
 import { storyUniforms } from '../story/storyState';
@@ -129,6 +129,10 @@ export class Engine {
   private interactTimer = 0;
   private firstFrameMs: number | null = null;
   private bounds: THREE.Box3;
+  private roomBounds: THREE.Box3;
+  /** 'building' = whole-building data: bounds and the overview follow the loaded cloud. */
+  scope: Scope = 'rooms';
+  private orbitMax = ORBIT_LIMITS.max;
   private ro: ResizeObserver;
   tier: Tier;
   interior = false;
@@ -158,6 +162,7 @@ export class Engine {
 
     const b = scene.bounds;
     this.bounds = new THREE.Box3(v3(b.min), v3(b.max));
+    this.roomBounds = this.bounds.clone();
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.05, 120);
     this.material = createPointsMaterial(Math.max(2.6, b.max[1]));
 
@@ -206,6 +211,10 @@ export class Engine {
       this.points = pts;
       this.scene.add(pts);
       this.material.uniforms.uSize.value = ASSETS[tier].pointSize;
+      this.scope = scopeOf(tier);
+      if (this.scope === 'building') { g.computeBoundingBox(); this.bounds = g.boundingBox!.clone(); this.orbitMax = 60; }
+      else { this.bounds = this.roomBounds.clone(); this.orbitMax = ORBIT_LIMITS.max; }
+      this.applyLimits(this.interior);
       this.material.uniforms.uHasData.value = g.userData.hasData ? 1 : 0;
       this.labelCounts = g.userData.labelCounts ?? null;
       this.bytesLoaded = buf.byteLength;
@@ -286,7 +295,7 @@ export class Engine {
   private applyLimits(interior: boolean, free = false) {
     const c = this.controls, l = interior ? INTERIOR_LIMITS : ORBIT_LIMITS;
     // while a fly animation runs, limits are widened so OrbitControls does not fight the tween
-    c.minDistance = free ? 0.05 : l.min; c.maxDistance = free ? ORBIT_LIMITS.max : l.max;
+    c.minDistance = free ? 0.05 : l.min; c.maxDistance = free ? this.orbitMax : interior ? l.max : this.orbitMax;
     c.minPolarAngle = free ? 0 : l.minPolar; c.maxPolarAngle = free ? Math.PI : l.maxPolar;
   }
 
@@ -296,7 +305,7 @@ export class Engine {
     if (interior) t1 = p1.clone().add(t1.sub(p1).normalize().multiplyScalar(INTERIOR_LOOK));
     this.interior = interior;
     this.walkPending.set(0, 0, 0);
-    if (fit && this.camera.aspect < 1) p1.sub(t1).multiplyScalar(1 + (1 - this.camera.aspect) * 0.8).add(t1); // portrait: back off to fit the whole scan
+    if (fit && this.camera.aspect < 1) p1.sub(t1).multiplyScalar(1 + (1 - this.camera.aspect) * (this.scope === 'building' ? 1.5 : 0.8)).add(t1); // portrait: back off to fit the whole scan
     if (instant || reduce()) {
       this.tween = null;
       this.applyLimits(interior);
@@ -309,8 +318,9 @@ export class Engine {
     this.tween = { t0: performance.now(), dur: 800, p0: this.camera.position.clone(), p1, t0v: this.controls.target.clone(), t1v: t1 };
     this.invalidate();
   }
-  setPresetInstant(key: PresetKey) { this.applyPreset(scene.cameras[key], true, key === 'overview'); }
-  flyTo(key: PresetKey) { this.applyPreset(scene.cameras[key], false, key === 'overview'); }
+  private presetOf(key: PresetKey) { return key === 'overview' && this.scope === 'building' ? scene.cameras.building : scene.cameras[key]; }
+  setPresetInstant(key: PresetKey) { this.applyPreset(this.presetOf(key), true, key === 'overview'); }
+  flyTo(key: PresetKey) { this.applyPreset(this.presetOf(key), false, key === 'overview'); }
   flyToInterior(id: string) {
     const v = INTERIORS.find((x) => x.id === id);
     if (v) this.applyPreset(v, false, false, true);
@@ -333,7 +343,7 @@ export class Engine {
       const dist = cam.distanceTo(tgt);
       if (n < 0 || dist > WALK_FROM + 1e-3) {
         const nd = n > 0 ? Math.max(dist * Math.pow(0.82, n), WALK_FROM)
-          : Math.min(dist * Math.pow(0.82, n), ORBIT_LIMITS.max);
+          : Math.min(dist * Math.pow(0.82, n), this.orbitMax);
         cam.sub(tgt).setLength(nd).add(tgt);
         this.controls.update(); this.invalidate();
         return;
