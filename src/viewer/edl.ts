@@ -11,6 +11,7 @@ uniform sampler2D tDepth;
 uniform vec2 uTexel;      // 1 / drawing-buffer size
 uniform float uRadius;    // neighbour distance in drawing-buffer pixels
 uniform float uStrength;
+uniform float uThresh;    // log2-depth steps below this are surface texture (overlapping splats), not edges
 uniform float uNear;
 uniform float uFar;
 uniform vec3 uBg;         // background colour, sRGB as written to the canvas
@@ -32,7 +33,7 @@ void main() {
     vec2 o = vec2(cos(a), sin(a)) * uRadius * uTexel;
     float zn = texture2D(tDepth, vUv + o).x;
     float dn = zn >= 1.0 ? d : logDepth(zn);   // background neighbour: no darkening
-    sum += max(0.0, d - dn);
+    sum += max(0.0, d - dn - uThresh);
   }
   float shade = exp(-sum / 8.0 * 300.0 * uStrength);
   gl_FragColor = vec4(texture2D(tColor, vUv).rgb * shade, 1.0);
@@ -50,7 +51,7 @@ export class EDLPass {
   private mat: THREE.ShaderMaterial;
   enabled = true;
 
-  constructor(bg: number, strength = 0.7, radius = 1.4) {
+  constructor(bg: number, strength = 0.7, radius = 1.4, thresh = 0.02) {
     this.target = new THREE.WebGLRenderTarget(1, 1, {
       depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
       depthBuffer: true,
@@ -67,6 +68,7 @@ export class EDLPass {
         uTexel: { value: new THREE.Vector2(1, 1) },
         uRadius: { value: radius },
         uStrength: { value: strength },
+        uThresh: { value: thresh },
         uNear: { value: 0.05 },
         uFar: { value: 100 },
         uBg: { value: new THREE.Vector3(c.r, c.g, c.b) },

@@ -472,6 +472,8 @@ export class Engine {
       this.lastFrame = now;
     } else this.lastFrame = 0;
     if ((keep || this.interacting) && !this.raf) this.raf = requestAnimationFrame(this.frame);
+    // a frame drawn in motion quality is never the last one: one more frame at rest restores full quality
+    else if (this.low && !this.raf) this.raf = requestAnimationFrame(this.frame);
   };
 
   private setLow(on: boolean) {

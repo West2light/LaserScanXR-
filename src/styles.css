@@ -247,8 +247,8 @@ button.roomlabel.link { pointer-events: auto; cursor: pointer; min-height: 32px;
 
 /* ---- full screen + phone toolbar (視点 / リセット / 表示) ---- */
 .vtop-r { display: flex; gap: 8px; pointer-events: auto; }
-.fsbtn { display: inline-flex; align-items: center; gap: 6px; }
-.fsbtn span[aria-hidden] { font-size: 17px; line-height: 1; }
+.vbtn.fsbtn { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 8px; }
+.vbtn.fsbtn svg { display: block; }
 .vtools .gl { display: none; }
 .vtools.compact { flex-wrap: nowrap; }
 .vtools.compact .imenu-btn { max-width: 52vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
