@@ -11,6 +11,7 @@ Technical demo: a laser-scanned point cloud rendered in the browser with React +
 - **Viewer tự do:**
   - xoay / phóng / di chuyển bằng chuột hoặc cảm ứng;
   - góc nhìn có sẵn;
+  - nhóm nút 「室内」: 6 góc nhìn trong phòng R2 / R1 (từ cửa vào, góc gần, góc xa); bấm nhãn R1 / R2 trên cảnh cũng bay tới góc nhìn cửa vào của phòng đó; sau khi tới nơi, kéo chuột để nhìn quanh tại chỗ (như góc nhìn thứ nhất), lăn chuột / chụm để tiến lùi chút ít; chọn 全体 / 廊下 / 搬入経路 hoặc điểm cửa thì trở lại chế độ xoay quanh như cũ;
   - màu ảnh thật / theo độ cao, ẩn trần;
   - 2 mức chất lượng.
 - **Hiển thị:** Eye-Dome Lighting (đổ bóng theo độ sâu, như Potree / CloudCompare).

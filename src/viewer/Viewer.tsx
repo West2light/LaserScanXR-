@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Engine, type PresetKey, type Stats } from './engine';
+import { Engine, INTERIORS, type PresetKey, type Stats } from './engine';
 import { ASSETS, type Tier } from '../config';
 import scene from '../scene.json';
 
@@ -12,6 +12,8 @@ const PRESETS: { key: PresetKey; label: string }[] = [
   { key: 'corridor', label: scene.cameras.corridor.label },
   { key: 'route', label: scene.cameras.route.label },
 ];
+const INTERIOR_ROOMS = ['R2', 'R1'];
+const DOOR_OF_ROOM: Record<string, string> = Object.fromEntries(INTERIORS.filter((v) => v.id.endsWith('-door')).map((v) => [v.room, v.id]));
 const mb = (n: number) => (n / 1e6).toFixed(1);
 
 export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Props) {
@@ -23,6 +25,7 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
   const [prog, setProg] = useState<{ got: number; total: number } | null>({ got: 0, total: 0 });
   const [active, setActive] = useState<PresetKey | null>(initial);
   const [rgb, setRgb] = useState(true);
+  const [activeIn, setActiveIn] = useState<string | null>(null);
   const [hideCeil, setHideCeil] = useState(true);
   const [hint, setHint] = useState(true);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -73,7 +76,8 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
     return () => clearInterval(id);
   }, [debug]);
 
-  const fly = (k: PresetKey) => { setActive(k); engine.current?.flyTo(k); };
+  const fly = (k: PresetKey) => { setActive(k); setActiveIn(null); engine.current?.flyTo(k); };
+  const flyIn = (id: string) => { setActive(null); setActiveIn(id); engine.current?.flyToInterior(id); };
   const changeTier = (t: Tier) => {
     if (t === tier || !engine.current) return;
     bgRef.current = false; setBgPct(null);
@@ -88,11 +92,14 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
       <div className="hslayer" aria-hidden={false}>
         {scene.hotspots.map((h, i) => (
           <button key={h.id} ref={(el) => { hsRefs.current[i] = el; }} className="hotspot" type="button"
-            aria-label={`${h.label}へ移動`} onClick={() => { setActive(null); engine.current?.flyToHotspot(h.id); }}>
+            aria-label={`${h.label}へ移動`} onClick={() => { setActive(null); setActiveIn(null); engine.current?.flyToHotspot(h.id); }}>
             <span className="hs-dot" /><span className="hs-label">{h.label}</span>
           </button>
         ))}
-        {scene.rooms.map((r, i) => (
+        {scene.rooms.map((r, i) => DOOR_OF_ROOM[r.id] ? (
+          <button key={r.id} type="button" ref={(el) => { hsRefs.current[scene.hotspots.length + i] = el; }} className="roomlabel link"
+            aria-label={`${r.label}の室内へ移動`} onClick={() => flyIn(DOOR_OF_ROOM[r.id])}>{r.label}</button>
+        ) : (
           <span key={r.id} ref={(el) => { hsRefs.current[scene.hotspots.length + i] = el as unknown as HTMLButtonElement; }} className="roomlabel">{r.label}</span>
         ))}
       </div>
@@ -113,6 +120,16 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
       )}
 
       <div className="vtools">
+        <div className="grp interior" role="group" aria-label="室内">
+          <span className="gtitle">室内</span>
+          {INTERIOR_ROOMS.map((room) => (
+            <div className="row" key={room}>
+              {INTERIORS.filter((v) => v.room === room).map((v) => (
+                <button key={v.id} type="button" className="vbtn" aria-pressed={activeIn === v.id} onClick={() => flyIn(v.id)}>{v.label}</button>
+              ))}
+            </div>
+          ))}
+        </div>
         <div className="grp" role="group" aria-label="視点">
           {PRESETS.map((p) => (
             <button key={p.key} type="button" className="vbtn" aria-pressed={active === p.key} onClick={() => fly(p.key)}>{p.label}</button>

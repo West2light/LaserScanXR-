@@ -20,6 +20,12 @@ export interface Callbacks {
   onLoaded(tier: Tier): void;
   onError(kind: 'webgl' | 'context' | 'load', err?: unknown): void;
 }
+export interface Interior { id: string; label: string; room: string; position: number[]; target: number[] }
+export const INTERIORS: Interior[] = scene.interiors;
+/** Distance (m) of the orbit target in front of the camera in interior mode: drag looks around in place. */
+const INTERIOR_LOOK = 0.4;
+const ORBIT_LIMITS = { min: 0.4, max: 38, minPolar: 0, maxPolar: Math.PI * 0.495 };
+const INTERIOR_LIMITS = { min: 0.15, max: 1.2, minPolar: Math.PI * 0.1, maxPolar: Math.PI * 0.9 };
 export interface HotspotEl { el: HTMLElement; pos: THREE.Vector3 }
 
 const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -102,6 +108,8 @@ export class Engine {
   private bounds: THREE.Box3;
   private ro: ResizeObserver;
   tier: Tier;
+  interior = false;
+  private tweenInterior = false;
 
   constructor(private host: HTMLElement, private cb: Callbacks, private tapTime: number) {
     this.tier = window.innerWidth < MOBILE_MAX_WIDTH ? 'sp' : 'pc';
@@ -129,16 +137,14 @@ export class Engine {
     const c = new OrbitControls(this.camera, cv);
     c.enableDamping = true;
     c.dampingFactor = 0.09;
-    c.minDistance = 0.4;
-    c.maxDistance = 38;
-    c.maxPolarAngle = Math.PI * 0.495;
+    this.controls = c;
+    this.applyLimits(false);
     c.screenSpacePanning = false;
     c.rotateSpeed = 0.7;
     c.panSpeed = 0.8;
     c.addEventListener('change', this.invalidate);
     c.addEventListener('start', this.onInteractStart);
     c.addEventListener('end', this.onInteractEnd);
-    this.controls = c;
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
@@ -186,20 +192,38 @@ export class Engine {
   setColorMode(m: 0 | 1) { this.material.uniforms.uColorMode.value = m; this.invalidate(); }
   setHideCeiling(h: boolean) { this.material.uniforms.uHideCeiling.value = h ? 1 : 0; this.invalidate(); }
 
-  applyPreset(p: { position: number[]; target: number[] }, instant = false, fit = false) {
-    const p1 = v3(p.position), t1 = v3(p.target);
+  /** Orbit limits for exterior presets (the original values) or for first-person-like interior mode. */
+  private applyLimits(interior: boolean, free = false) {
+    const c = this.controls, l = interior ? INTERIOR_LIMITS : ORBIT_LIMITS;
+    // while a fly animation runs, limits are widened so OrbitControls does not fight the tween
+    c.minDistance = free ? 0.05 : l.min; c.maxDistance = free ? ORBIT_LIMITS.max : l.max;
+    c.minPolarAngle = free ? 0 : l.minPolar; c.maxPolarAngle = free ? Math.PI : l.maxPolar;
+  }
+
+  applyPreset(p: { position: number[]; target: number[] }, instant = false, fit = false, interior = false) {
+    const p1 = v3(p.position);
+    let t1 = v3(p.target);
+    if (interior) t1 = p1.clone().add(t1.sub(p1).normalize().multiplyScalar(INTERIOR_LOOK));
+    this.interior = interior;
     if (fit && this.camera.aspect < 1) p1.sub(t1).multiplyScalar(1 + (1 - this.camera.aspect) * 0.8).add(t1); // portrait: back off to fit the whole scan
     if (instant || reduce()) {
       this.tween = null;
+      this.applyLimits(interior);
       this.camera.position.copy(p1); this.controls.target.copy(t1);
       this.controls.update(); this.invalidate();
       return;
     }
+    this.applyLimits(interior, true);
+    this.tweenInterior = interior;
     this.tween = { t0: performance.now(), dur: 800, p0: this.camera.position.clone(), p1, t0v: this.controls.target.clone(), t1v: t1 };
     this.invalidate();
   }
   setPresetInstant(key: PresetKey) { this.applyPreset(scene.cameras[key], true, key === 'overview'); }
   flyTo(key: PresetKey) { this.applyPreset(scene.cameras[key], false, key === 'overview'); }
+  flyToInterior(id: string) {
+    const v = INTERIORS.find((x) => x.id === id);
+    if (v) this.applyPreset(v, false, false, true);
+  }
   flyToHotspot(id: string) {
     const h = scene.hotspots.find((x) => x.id === id);
     if (h) this.applyPreset(h.camera);
@@ -221,7 +245,7 @@ export class Engine {
       const e = ease(k);
       this.camera.position.lerpVectors(this.tween.p0, this.tween.p1, e);
       this.controls.target.lerpVectors(this.tween.t0v, this.tween.t1v, e);
-      if (k >= 1) this.tween = null;
+      if (k >= 1) { this.tween = null; this.applyLimits(this.tweenInterior); }
       keep = true;
     }
     const changed = this.controls.update();
