@@ -199,3 +199,23 @@ button.roomlabel.link { pointer-events: auto; cursor: pointer; min-height: 32px;
   .legend ul { display: flex; flex-wrap: wrap; gap: 2px 4px; }
   .legend li button { min-height: 32px; width: auto; }
 }
+
+/* ---- 室内 dropdown ---- */
+.imenu-btn span { margin-left: 4px; font-size: 11px; opacity: 0.8; }
+.imenu {
+  position: absolute; transform: translateX(-50%); z-index: 8;
+  display: flex; gap: 6px; padding: 8px; min-width: 300px;
+  background: rgba(13, 17, 21, 0.94); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+.imenu .isec { flex: 1 1 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.imenu .ihead { font: 500 11px/1 var(--font-mono); letter-spacing: 0.12em; color: #aab6bd; padding: 4px 8px 6px; }
+.imenu .iitem {
+  min-height: 40px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #f1f5f9;
+  font: inherit; font-size: 14px; text-align: left; cursor: pointer; white-space: nowrap;
+}
+.imenu .iitem:hover, .imenu .iitem:focus-visible { background: rgba(255, 255, 255, 0.1); outline: none; }
+.imenu .iitem[aria-checked='true'] { background: rgba(255, 116, 71, 0.22); color: #ffb79e; }
+@media (max-width: 768px) {
+  .imenu { left: 8px !important; right: 8px; transform: none; min-width: 0; }
+}

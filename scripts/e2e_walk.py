@@ -22,7 +22,7 @@ with sync_playwright() as p:
     pg.click('button.hotspot >> nth=0'); time.sleep(2.2); pg.screenshot(path=OUT + 'a0_r2door.png')
     for k in range(1, 4):
         wheel(pg, 5, 725, 430); pg.screenshot(path=OUT + f'a{k}_in{k * 5}.png')   # cursor over the R2 label
-    pg.click('text=R1 入口から'); time.sleep(2.4); pg.screenshot(path=OUT + 'b0_r1door.png')
+    vp.interior(pg, 'R1 入口から'); time.sleep(2.4); pg.screenshot(path=OUT + 'b0_r1door.png')
     wheel(pg, 4, 300, 380); pg.screenshot(path=OUT + 'b1_in4_left.png')
     wheel(pg, -4, 300, 380); pg.screenshot(path=OUT + 'b2_out4.png')
     pg.click('text=全体'); time.sleep(2.4); pg.screenshot(path=OUT + 'c0_overview.png')

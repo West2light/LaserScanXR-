@@ -26,6 +26,9 @@ def open_viewer(p, vw, vh, scale, logs):
     time.sleep(2)
     return b, pg
 
+def interior(pg, label):  # the 室内 viewpoints live in a dropdown menu
+    pg.click('.viewer .imenu-btn'); pg.click(f'.imenu [role=menuitemradio]:text-is("{label}")')
+
 def cam(pg):  # camera state through a fly: not exposed; read nothing, just wait
     time.sleep(2.2)
 
@@ -42,10 +45,10 @@ def run(p, tag, vw, vh, scale, ids):
     pg.screenshot(path=f'{OUT}{tag}_overview_initial.png')
     for id_, label in IDS:
         if id_ not in ids: continue
-        pg.click(f'.viewer button:text-is("{label}")'); cam(pg)
+        interior(pg, label); cam(pg)
         pg.screenshot(path=f'{OUT}{tag}_{id_}.png')
     if tag == 'desktop' and not ids_subset:
-        pg.click('.viewer button:text-is("R2 入口から")'); cam(pg)
+        interior(pg, 'R2 入口から'); cam(pg)
         drag(pg, 160, 0, vw, vh); pg.screenshot(path=f'{OUT}{tag}_r2-door_lookaround.png')
         pg.mouse.move(vw // 2, vh // 2); pg.mouse.wheel(0, -400); time.sleep(1)
         pg.screenshot(path=f'{OUT}{tag}_r2-door_wheel.png')
@@ -54,7 +57,7 @@ def run(p, tag, vw, vh, scale, ids):
         for k in ['廊下', '搬入経路（R2入口）']:
             pg.click(f'.viewer button:text-is("{k}")'); cam(pg)
             pg.screenshot(path=f'{OUT}{tag}_after_{k[:2]}.png')
-        pg.click('.viewer button:text-is("R1 手前の角")'); cam(pg)
+        interior(pg, 'R1 手前の角'); cam(pg)
     pg.click('.viewer button:text-is("全体")'); cam(pg); time.sleep(1)
     pg.screenshot(path=f'{OUT}{tag}_overview_restored.png')
     drag(pg, 120, 40, vw, vh); pg.screenshot(path=f'{OUT}{tag}_overview_dragged.png')

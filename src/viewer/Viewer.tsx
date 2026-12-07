@@ -16,6 +16,7 @@ const PRESETS: { key: PresetKey; label: string }[] = [
 const INTERIOR_ROOMS = ['R2', 'R1'];
 const DOOR_OF_ROOM: Record<string, string> = Object.fromEntries(INTERIORS.filter((v) => v.id.endsWith('-door')).map((v) => [v.room, v.id]));
 const mb = (n: number) => (n / 1e6).toFixed(1);
+const DEFAULT_SCOPE: Scope = 'building';
 
 export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -29,6 +30,30 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
   const [labels, setLabels] = useState<number[] | null>(null);  // per-class point counts of the loaded data
   const [picked, setPicked] = useState<{ id: number; x: number; y: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuOpenRef = useRef(false); menuOpenRef.current = menuOpen;
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuPos, setMenuPos] = useState<{ left: number; bottom: number } | null>(null);
+  // the toolbar scrolls (overflow), so the menu lives outside it and is placed above the button
+  const toggleMenu = () => {
+    if (menuOpen) { setMenuOpen(false); return; }
+    const r = rootRef.current?.getBoundingClientRect(), b = menuBtnRef.current?.getBoundingClientRect();
+    if (r && b) setMenuPos({ left: b.left + b.width / 2 - r.left, bottom: r.bottom - b.top + 8 });
+    setMenuOpen(true);
+  };
+  useEffect(() => {
+    if (!menuOpen) return;
+    const away = (ev: PointerEvent) => {
+      const t = ev.target as Node;
+      if (!menuRef.current?.contains(t) && !menuBtnRef.current?.contains(t)) setMenuOpen(false);
+    };
+    const close = () => setMenuOpen(false);
+    document.addEventListener('pointerdown', away);
+    window.addEventListener('resize', close);
+    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitemradio"]')?.focus();
+    return () => { document.removeEventListener('pointerdown', away); window.removeEventListener('resize', close); };
+  }, [menuOpen]);
   const [activeIn, setActiveIn] = useState<string | null>(null);
   const [hideCeil, setHideCeil] = useState(true);
   const [hint, setHint] = useState(true);
@@ -64,22 +89,29 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
     setTier(e.tier);
     e.hotspots = scene.hotspots.map((h, i) => ({ el: hsRefs.current[i]!, pos: new THREE.Vector3(...(h.position as [number, number, number])) }))
       .concat(scene.rooms.map((r, i) => ({ el: hsRefs.current[scene.hotspots.length + i]!, pos: new THREE.Vector3(...(r.position as [number, number, number])) })));
-    if (initial !== 'overview') e.setPresetInstant(initial);
+    // default scope: the whole building (3部屋 = the denser H/R1/R2 data, one click away)
+    const light = tierFor(DEFAULT_SCOPE, true), full = tierFor(DEFAULT_SCOPE, false);
+    e.scope = DEFAULT_SCOPE;
+    e.setPresetInstant(initial);
     if (e.tier === 'pc') {
-      // progressive: show the light tier first (often cached by the story), then swap in the detailed one
-      setTier('sp');
-      e.load('sp').then(() => {
+      // progressive: show the light tier first, then swap in the detailed one
+      setTier(light);
+      e.load(light).then(() => {
         if (engine.current !== e) return;
-        bgRef.current = true; setBgPct(0); setTier('pc');
-        e.load('pc');
+        bgRef.current = true; setBgPct(0); setTier(full);
+        e.load(full);
       });
-    } else e.load(e.tier);
+    } else { setTier(light); e.load(light); }
     closeRef.current?.focus();
     return () => { e.dispose(); engine.current = null; };
   }, [tapTime]);
 
   useEffect(() => {
-    const k = (ev: KeyboardEvent) => { if (ev.key === 'Escape') onClose(); };
+    const k = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      if (menuOpenRef.current) { setMenuOpen(false); menuBtnRef.current?.focus(); return; }
+      onClose();
+    };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
@@ -176,16 +208,32 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
         </div>
       )}
 
+        {menuOpen && (
+          <div ref={menuRef} className="imenu" role="menu" aria-label="室内の視点" style={menuPos ?? undefined}
+            onKeyDown={(ev) => {
+              if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+              ev.preventDefault();
+              const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? [])];
+              const k = items.indexOf(document.activeElement as HTMLButtonElement);
+              items[(k + (ev.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+            }}>
+            {INTERIOR_ROOMS.map((room) => (
+              <div className="isec" key={room} role="group" aria-label={room}>
+                <div className="ihead">{room}</div>
+                {INTERIORS.filter((v) => v.room === room).map((v) => (
+                  <button key={v.id} type="button" role="menuitemradio" aria-checked={activeIn === v.id} className="iitem"
+                    onClick={() => { setMenuOpen(false); flyIn(v.id); }}>{v.label}</button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
       <div className="vtools">
-        <div className="grp interior" role="group" aria-label="室内">
-          <span className="gtitle">室内</span>
-          {INTERIOR_ROOMS.map((room) => (
-            <div className="row" key={room}>
-              {INTERIORS.filter((v) => v.room === room).map((v) => (
-                <button key={v.id} type="button" className="vbtn" aria-pressed={activeIn === v.id} onClick={() => flyIn(v.id)}>{v.label}</button>
-              ))}
-            </div>
-          ))}
+        <div className="grp imenu-wrap">
+          <button ref={menuBtnRef} type="button" className="vbtn imenu-btn" aria-haspopup="menu" aria-expanded={menuOpen}
+            aria-pressed={!!activeIn} onClick={toggleMenu}>
+            室内{activeIn ? `：${INTERIORS.find((v) => v.id === activeIn)?.label ?? ''}` : ''} <span aria-hidden="true">{menuOpen ? '▴' : '▾'}</span>
+          </button>
         </div>
         <div className="grp" role="group" aria-label="範囲">
           <button type="button" className="vbtn" aria-pressed={scope === 'rooms'} onClick={() => changeScope('rooms')}>3部屋</button>
