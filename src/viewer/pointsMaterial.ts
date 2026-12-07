@@ -1,11 +1,16 @@
 import * as THREE from 'three';
+import { CLASSES, CLASS_COUNT } from './classes';
 
 const vertex = /* glsl */ `
 uniform float uSize;      // world-space point diameter (m)
 uniform float uScale;     // drawing-buffer px per radian-ish: H / (2 tan(fov/2))
 uniform float uMinPx;
 uniform float uMaxPx;
-uniform float uColorMode; // 0 = RGB, 1 = height ramp
+uniform float uColorMode; // 0 = RGB, 1 = height ramp, 2 = class colours
+uniform float uHasData;   // 1 when aData holds normal + label (v4 data)
+uniform float uShade;     // 0..1 strength of normal-based shading
+uniform float uSel;       // selected class id, -1 = none (others are dimmed)
+uniform vec3 uPalette[${CLASS_COUNT}];
 uniform float uHideCeiling;
 uniform float uMaxH;
 uniform float uReveal;      // points with t > uReveal are hidden (except a sparse skeleton when uSparse=1)
@@ -14,7 +19,9 @@ uniform float uCeilingFade; // 0..1 ceiling points shrink then vanish
 uniform float uGrey;        // 0..1 desaturate towards grey
 uniform float uSparse;
 attribute vec4 aColor;   // rgb + class byte in alpha
+attribute vec4 aData;    // v4: octahedral normal (xy) + label id (z)
 varying vec3 vColor;
+varying float vLabel;
 
 vec3 ramp(float t) {
   t = clamp(t, 0.0, 1.0);
@@ -46,7 +53,24 @@ void main() {
   gl_PointSize = clamp(s, uMinPx, uMaxPx);
   if (hide) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; }
   vec3 grey = vec3(0.60, 0.64, 0.68);
-  vec3 c = uColorMode > 0.5 ? ramp(position.y / uMaxH) : aColor.rgb;
+  float label = floor(aData.z * 255.0 + 0.5);
+  vLabel = uHasData > 0.5 ? label : 255.0;
+  vec3 c = uColorMode > 1.5 && uHasData > 0.5 ? uPalette[int(min(label, ${CLASS_COUNT - 1}.0))]
+         : uColorMode > 0.5 ? ramp(position.y / uMaxH) : aColor.rgb;
+  if (uHasData > 0.5) {
+    if (uShade > 0.0) {
+      // octahedral decode; the sign of a PCA normal is arbitrary, so shade with |n.v|
+      vec2 e = aData.xy * 2.0 - 1.0;
+      vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+      if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+      n = normalize(n);
+      vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+      float ndv = abs(dot(n, normalize(cameraPosition - wp)));
+      float lit = 0.52 + 0.48 * ndv + 0.06 * abs(n.y);
+      c *= mix(1.0, lit, uShade);
+    }
+    if (uSel > -0.5 && abs(label - uSel) > 0.5) c = mix(c, vec3(0.32, 0.35, 0.38), 0.72);
+  }
   c = mix(c, grey, uGrey);
   if (!revealed) c = grey;
   else if (uReveal > 0.0 && uReveal < 0.999) {
@@ -58,12 +82,17 @@ void main() {
 }`;
 
 const fragment = /* glsl */ `
+uniform float uPick;      // 1 = picking pass: write the label id instead of the colour
 varying vec3 vColor;
+varying float vLabel;
 void main() {
   vec2 p = gl_PointCoord - 0.5;
   if (dot(p, p) > 0.25) discard;
+  if (uPick > 0.5) { gl_FragColor = vec4(vLabel / 255.0, 1.0, 0.0, 1.0); return; }
   gl_FragColor = vec4(vColor, 1.0);   // source colours are sRGB; written to the canvas as-is
 }`;
+
+const PALETTE = CLASSES.map((c) => { const k = new THREE.Color().setStyle(c.color, THREE.NoColorSpace); return new THREE.Vector3(k.r, k.g, k.b); });
 
 export function createPointsMaterial(maxH: number) {
   return new THREE.ShaderMaterial({
@@ -82,6 +111,11 @@ export function createPointsMaterial(maxH: number) {
       uCeilingFade: { value: 0 },
       uGrey: { value: 0 },
       uSparse: { value: 0 },
+      uHasData: { value: 0 },
+      uShade: { value: 1 },
+      uSel: { value: -1 },
+      uPick: { value: 0 },
+      uPalette: { value: PALETTE },
     },
     transparent: false,
     depthTest: true,

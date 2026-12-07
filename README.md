@@ -13,9 +13,12 @@ Technical demo: a laser-scanned point cloud rendered in the browser with React +
   - lăn chuột / chụm hai ngón: phóng to về phía điểm đang nhìn; khi đã đủ gần thì tự chuyển sang đi bộ về phía con trỏ, nên có thể đi xuyên qua cửa R1 / R2 vào trong phòng (camera không va chạm với tường);
   - góc nhìn có sẵn;
   - nhóm nút 「室内」: 6 góc nhìn trong phòng R2 / R1 (từ cửa vào, góc gần, góc xa); bấm nhãn R1 / R2 trên cảnh cũng bay tới góc nhìn cửa vào của phòng đó; sau khi tới nơi, kéo chuột để nhìn quanh tại chỗ (như góc nhìn thứ nhất), lăn chuột / chụm hai ngón để đi tới hoặc lùi lại (giữ Shift để đi nhanh); chọn 全体 / 廊下 / 搬入経路 hoặc điểm cửa thì trở lại chế độ xoay quanh như cũ;
-  - màu ảnh thật / theo độ cao, ẩn trần;
+  - màu: 実写 (ảnh thật, có đổ sáng tối theo hướng bề mặt) / 分類 (tô màu theo nhãn của bộ dữ liệu, kèm bảng chú thích; bấm một mục để làm nổi lớp đó) / 高さ (theo độ cao); ẩn trần;
+  - bấm (hoặc chạm) vào một vật: hiện tên lớp của vật đó (ví dụ 「ウォーターサーバー」), các lớp khác mờ đi;
   - 2 mức chất lượng.
-- **Hiển thị:** Eye-Dome Lighting (đổ bóng theo độ sâu, như Potree / CloudCompare).
+- **Hiển thị:**
+  - Eye-Dome Lighting (viền tối ở chỗ độ sâu thay đổi, như Potree / CloudCompare);
+  - đổ sáng tối theo hướng bề mặt (pháp tuyến tính trước cho từng điểm), giúp tách các vật nằm sát nhau.
 - **Tải dữ liệu:**
   - chỉ tải khi cuộn tới gần đoạn 3D hoặc bấm nút;
   - trên PC hiện bản nhẹ trước rồi tự thay bằng bản chi tiết.
@@ -26,29 +29,33 @@ Technical demo: a laser-scanned point cloud rendered in the browser with React +
 
 | File | Điểm | Dung lượng | Lưới |
 | --- | ---: | ---: | --- |
-| `data/pointcloud_sp_v3.glb` (điện thoại) | 893.702 | 5,0 MB | 3 cm (trần 6 cm) |
-| `data/pointcloud_pc_v3.glb` (PC) | 3.221.052 | 17,1 MB | 1,5 cm (trần 3,5 cm) |
+| `data/pointcloud_sp_v4.glb` (điện thoại) | 895.153 | 6,8 MB | 3 cm (trần 6 cm) |
+| `data/pointcloud_pc_v4.glb` (PC) | 3.227.091 | 23,0 MB | 1,5 cm (trần 3,5 cm) |
 
-GLB dạng điểm (`mode: POINTS`), nén meshopt + KHR_mesh_quantization. Kênh alpha của màu chứa 1 byte:
-- bit 7 = cờ trần;
-- bit 0–6 = thời điểm hiện trong đoạn cuộn.
+GLB dạng điểm (`mode: POINTS`), nén meshopt + KHR_mesh_quantization.
+- `COLOR_0`: RGB + 1 byte ở kênh alpha (bit 7 = cờ trần; bit 0–6 = thời điểm hiện trong đoạn cuộn).
+- `COLOR_1`: pháp tuyến mã hoá octahedral (2 byte) + mã lớp 0–33 của bộ dữ liệu + 255.
 
-**Nguồn:** CRASLAB annotated point cloud — INESC TEC / FEUP, doi:[10.5281/zenodo.7948116](https://doi.org/10.5281/zenodo.7948116). Vùng dùng trong demo: hành lang H + phòng R1, R2. Giấy phép: xem trang dataset; Zenodo và INESC TEC ghi khác nhau (CC BY 4.0 / CC BY-SA), cần xác nhận trước khi dùng ngoài mục đích demo.
+Mã lớp và tên (tiếng Nhật / tiếng Anh) nằm trong `src/viewer/classes.ts`.
+
+**Nguồn:** CRASLAB annotated point cloud — INESC TEC / FEUP, doi:[10.5281/zenodo.7948116](https://doi.org/10.5281/zenodo.7948116). Vùng dùng trong demo: hành lang H + phòng R1, R2. Giấy phép trên trang Zenodo: CC BY 4.0.
 
 ### Tạo lại dữ liệu
 
-File gốc (`CRASLAB_full.laz`, ~1,5 GB, 584.701.977 điểm) không nằm trong repo.
+File gốc (`CRASLAB_annotated.asc`, 26,7 GB, 584.701.977 điểm, có nhãn) không nằm trong repo.
 
 ```bash
-pip install "laspy[lazrs]" numpy
-# 1. Cắt vùng + giữ 1 điểm / ô 1 cm (chạy theo từng phần, rồi gộp)
-python3 scripts/extract_dense.py part CRASLAB_full.laz 0 120000000 p0.npz   # lặp lại với start tăng dần
-python3 scripts/extract_dense.py merge data/dense_1cm.npz p*.npz
-# 2. Đổi sang hệ tọa độ của demo, gắn cờ trần + thời điểm hiện
-python3 scripts/dense_prep.py
+pip install numpy pandas scipy "laspy[lazrs]"
+# 0. ASCII -> LAZ, giữ nhãn (LAS 1.4, point format 7) và cắt vùng H + R1 + R2
+python3 scripts/asc_to_laz.py CRASLAB_annotated.asc crop_labeled.laz --bbox 7.72 -4.18 -1.26 18.185 13.96 1.565
+# 1. Giữ 1 điểm / ô 1 cm (chạy theo từng phần, rồi gộp)
+python3 scripts/extract_dense.py part crop_labeled.laz 0 45000000 p0.npz   # lặp lại với start tăng dần
+python3 scripts/extract_dense.py merge dense_labeled_1cm.npz p*.npz
+# 2. Hệ tọa độ demo, cờ trần, thời điểm hiện, pháp tuyến (16 điểm lân cận) và làm mượt nhãn
+python3 scripts/dense_v4_prep.py dense_labeled_1cm.npz prep4.npz
 # 3. Tạo từng tier rồi nén
-N=sp V=0.03 VC=0.06 python3 scripts/dense_tiers.py && npx gltfpack -i sp_raw.glb -o data/pointcloud_sp_v3.glb -cc -kn -km
-N=pc V=0.015 VC=0.035 python3 scripts/dense_tiers.py && npx gltfpack -i pc_raw.glb -o data/pointcloud_pc_v3.glb -cc -kn -km
+P=prep4.npz N=sp V=0.03 VC=0.06 python3 scripts/dense_v4_tiers.py && npx gltfpack -i sp_raw.glb -o data/pointcloud_sp_v4.glb -cc -kn -km
+P=prep4.npz N=pc V=0.015 VC=0.035 python3 scripts/dense_v4_tiers.py && npx gltfpack -i pc_raw.glb -o data/pointcloud_pc_v4.glb -cc -kn -km
 ```
 
 Lưu ý:

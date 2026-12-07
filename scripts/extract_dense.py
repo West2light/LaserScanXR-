@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Extract the demo crop from CRASLAB_full.laz at high density, in resumable parts.
+"""Extract the demo crop from a CRASLAB LAZ at high density, in resumable parts (keeps the class label).
 
 part:  python3 extract_dense.py part <laz> <start> <count> <out.npz>
 merge: python3 extract_dense.py merge <out.npz> <part1.npz> [<part2.npz> ...]
 
 Keeps the first point in each VOX-sized voxel inside BBOX (source frame, metres).
+The LAS classification (label id from asc_to_laz.py) is stored as `l`.
 """
 import sys, numpy as np
 
@@ -21,7 +22,7 @@ def dedupe(keys, *cols):
 
 def part(fn, start, count, out):
     import laspy
-    K, X, Y, Z, R, G, B = [], [], [], [], [], [], []
+    K, X, Y, Z, R, G, B, Lb = [], [], [], [], [], [], [], []
     with laspy.open(fn) as r:
         r.seek(start)
         left = count
@@ -42,19 +43,20 @@ def part(fn, start, count, out):
             raw = [np.asarray(p[c])[m] for c in ('red', 'green', 'blue')]
             div = 257 if max(int(v.max()) for v in raw) > 255 else 1   # 16-bit (x257) or plain 8-bit colour
             rgb = [(v // div).astype(np.uint8) for v in raw]
-            k, x, y, z, r_, g_, b_ = dedupe(k, x.astype(np.float32), y.astype(np.float32), z.astype(np.float32), *rgb)
-            for L, v in zip((K, X, Y, Z, R, G, B), (k, x, y, z, r_, g_, b_)):
+            lab = np.asarray(p.classification)[m].astype(np.uint8)
+            k, x, y, z, r_, g_, b_, l_ = dedupe(k, x.astype(np.float32), y.astype(np.float32), z.astype(np.float32), *rgb, lab)
+            for L, v in zip((K, X, Y, Z, R, G, B, Lb), (k, x, y, z, r_, g_, b_, l_)):
                 L.append(v)
-    cat = [np.concatenate(L) if L else np.zeros(0) for L in (K, X, Y, Z, R, G, B)]
-    k, x, y, z, r_, g_, b_ = dedupe(*cat)
-    np.savez(out, k=k, x=x, y=y, z=z, r=r_, g=g_, b=b_)
+    cat = [np.concatenate(L) if L else np.zeros(0) for L in (K, X, Y, Z, R, G, B, Lb)]
+    k, x, y, z, r_, g_, b_, l_ = dedupe(*cat)
+    np.savez(out, k=k, x=x, y=y, z=z, r=r_, g=g_, b=b_, l=l_)
     print(f'part start={start:,} count={count:,} -> {len(k):,} voxels')
 
 def merge(out, parts):
     data = [np.load(p) for p in parts]
-    cols = [np.concatenate([d[c] for d in data]) for c in ('k', 'x', 'y', 'z', 'r', 'g', 'b')]
-    k, x, y, z, r_, g_, b_ = dedupe(*cols)
-    np.savez(out, x=x, y=y, z=z, r=r_, g=g_, b=b_)
+    cols = [np.concatenate([d[c] for d in data]) for c in ('k', 'x', 'y', 'z', 'r', 'g', 'b', 'l')]
+    k, x, y, z, r_, g_, b_, l_ = dedupe(*cols)
+    np.savez(out, x=x, y=y, z=z, r=r_, g=g_, b=b_, l=l_)
     print(f'merged {len(k):,} points at {VOX*100:.0f} cm')
 
 if __name__ == '__main__':

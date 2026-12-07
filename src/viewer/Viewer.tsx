@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Engine, INTERIORS, type PresetKey, type Stats } from './engine';
 import { ASSETS, type Tier } from '../config';
 import scene from '../scene.json';
+import { CLASSES } from './classes';
 
 export type FailKind = 'webgl' | 'context' | 'load';
 interface Props { initial: PresetKey; tapTime: number; debug: boolean; onClose(): void; onFail(kind: FailKind): void }
@@ -24,7 +25,10 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
   const [tier, setTier] = useState<Tier>('pc');
   const [prog, setProg] = useState<{ got: number; total: number } | null>({ got: 0, total: 0 });
   const [active, setActive] = useState<PresetKey | null>(initial);
-  const [rgb, setRgb] = useState(true);
+  const [colorMode, setColorModeS] = useState<0 | 1 | 2>(0);
+  const [labels, setLabels] = useState<number[] | null>(null);  // per-class point counts of the loaded data
+  const [picked, setPicked] = useState<{ id: number; x: number; y: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [activeIn, setActiveIn] = useState<string | null>(null);
   const [hideCeil, setHideCeil] = useState(true);
   const [hint, setHint] = useState(true);
@@ -39,7 +43,16 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
     try {
       e = new Engine(host, {
         onProgress: (got, total) => { if (bgRef.current) setBgPct(total ? Math.min(100, (got / total) * 100) : 0); else setProg({ got, total }); },
-        onLoaded: () => { setProg(null); if (bgRef.current) { bgRef.current = false; setBgPct(null); } },
+        onLoaded: () => {
+          setProg(null); if (bgRef.current) { bgRef.current = false; setBgPct(null); }
+          setLabels(engine.current?.hasLabels ? engine.current.labelCounts : null);
+        },
+        onPick: (id, x, y) => {
+          const r = rootRef.current?.getBoundingClientRect();
+          if (id === null || !r) { setPicked(null); engine.current?.setSelectedClass(null); return; }
+          setPicked({ id, x: x - r.left, y: y - r.top });
+          engine.current?.setSelectedClass(id);
+        },
         onError: (k) => failRef.current(k),
       }, tapTime);
     } catch {
@@ -47,6 +60,7 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
       return;
     }
     engine.current = e;
+    if (debug) (window as unknown as { __viewer?: Engine }).__viewer = e;   // ?debug: lets test scripts drive the camera
     setTier(e.tier);
     e.hotspots = scene.hotspots.map((h, i) => ({ el: hsRefs.current[i]!, pos: new THREE.Vector3(...(h.position as [number, number, number])) }))
       .concat(scene.rooms.map((r, i) => ({ el: hsRefs.current[scene.hotspots.length + i]!, pos: new THREE.Vector3(...(r.position as [number, number, number])) })));
@@ -76,6 +90,15 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
     return () => clearInterval(id);
   }, [debug]);
 
+  const setColorMode = (m: 0 | 1 | 2) => { setColorModeS(m); engine.current?.setColorMode(m); };
+  // once the camera moves the tooltip no longer points at the object: keep the selection, dock the label
+  const dockPick = () => setPicked((p) => (p && p.x >= 0 ? { ...p, x: -1, y: -1 } : p));
+  const clearPick = () => { setPicked(null); engine.current?.setSelectedClass(null); };
+  const selectClass = (id: number) => {
+    if (picked?.id === id && picked.x < 0) { clearPick(); return; }
+    setPicked({ id, x: -1, y: -1 }); engine.current?.setSelectedClass(id);
+  };
+  const legend = labels ? CLASSES.filter((c) => c.id > 0 && labels[c.id] > 0).sort((a, b) => labels[b.id] - labels[a.id]) : [];
   const fly = (k: PresetKey) => { setActive(k); setActiveIn(null); engine.current?.flyTo(k); };
   const flyIn = (id: string) => { setActive(null); setActiveIn(id); engine.current?.flyToInterior(id); };
   const changeTier = (t: Tier) => {
@@ -87,7 +110,7 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
   const pct = prog && prog.total ? Math.min(100, (prog.got / prog.total) * 100) : 0;
 
   return (
-    <div className="viewer" role="dialog" aria-modal="true" aria-label="点群ビューア" onPointerDown={() => setHint(false)}>
+    <div ref={rootRef} className="viewer" role="dialog" aria-modal="true" aria-label="点群ビューア" onPointerDown={() => { setHint(false); dockPick(); }} onWheel={dockPick}>
       <div className="vcanvas" ref={hostRef} />
       <div className="hslayer" aria-hidden={false}>
         {scene.hotspots.map((h, i) => (
@@ -109,7 +132,32 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
         <button ref={closeRef} type="button" className="vbtn close" onClick={onClose} aria-label="3Dビューアを閉じる">閉じる ✕</button>
       </div>
 
-      {hint && !prog && <p className="vhint">ドラッグで回転 ・ ホイール／ピンチで近づく・そのまま奥へ進む ・ 2本指で移動</p>}
+      {hint && !prog && <p className="vhint">ドラッグで回転 ・ ホイール／ピンチで近づく・そのまま奥へ進む ・ 2本指で移動{labels ? ' ・ クリックで物の名前' : ''}</p>}
+
+      {picked && (
+        <div className={'picktip' + (picked.x < 0 ? ' docked' : '')} role="status" aria-live="polite"
+          style={picked.x < 0 ? undefined : { left: picked.x, top: picked.y }}>
+          <i style={{ background: CLASSES[picked.id]?.color }} />
+          <strong>{CLASSES[picked.id]?.ja ?? `#${picked.id}`}</strong>
+          <small>{CLASSES[picked.id]?.en}</small>
+          <button type="button" className="x" aria-label="選択を解除" onClick={clearPick}>✕</button>
+        </div>
+      )}
+
+      {labels && colorMode === 2 && (
+        <div className="legend" role="group" aria-label="分類の凡例">
+          <div className="lt">分類（公開データのラベル）</div>
+          <ul>
+            {legend.map((c) => (
+              <li key={c.id}>
+                <button type="button" aria-pressed={picked?.id === c.id} onClick={() => selectClass(c.id)}>
+                  <i style={{ background: c.color }} />{c.ja}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {prog && (
         <div className="vload" role="status" aria-live="polite">
@@ -137,8 +185,9 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
           <button type="button" className="vbtn" onClick={() => fly('overview')}>リセット</button>
         </div>
         <div className="grp" role="group" aria-label="色">
-          <button type="button" className="vbtn" aria-pressed={rgb} onClick={() => { setRgb(true); engine.current?.setColorMode(0); }}>実写</button>
-          <button type="button" className="vbtn" aria-pressed={!rgb} onClick={() => { setRgb(false); engine.current?.setColorMode(1); }}>高さ</button>
+          <button type="button" className="vbtn" aria-pressed={colorMode === 0} onClick={() => setColorMode(0)}>実写</button>
+          {labels && <button type="button" className="vbtn" aria-pressed={colorMode === 2} onClick={() => setColorMode(2)}>分類</button>}
+          <button type="button" className="vbtn" aria-pressed={colorMode === 1} onClick={() => setColorMode(1)}>高さ</button>
         </div>
         <div className="grp">
           <button type="button" className="vbtn" aria-pressed={hideCeil} onClick={() => { setHideCeil(!hideCeil); engine.current?.setHideCeiling(!hideCeil); }}>天井を隠す</button>

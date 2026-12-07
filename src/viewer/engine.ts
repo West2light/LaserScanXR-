@@ -18,6 +18,8 @@ export interface Stats {
 export interface Callbacks {
   onProgress(received: number, total: number): void;
   onLoaded(tier: Tier): void;
+  /** Click/tap on the cloud: class id under the pointer (null = nothing there), in client coordinates. */
+  onPick?(label: number | null, clientX: number, clientY: number): void;
   onError(kind: 'webgl' | 'context' | 'load', err?: unknown): void;
 }
 export interface Interior { id: string; label: string; room: string; position: number[]; target: number[] }
@@ -86,6 +88,21 @@ export async function parsePoints(buf: ArrayBuffer): Promise<THREE.BufferGeometr
   const cl = sg.getAttribute('_class');   // v2 layout: class in its own attribute
   if (cl) for (let i = 0; i < n; i++) rgba[i * 4 + 3] = cl.getX(i);
   g.setAttribute('aColor', new THREE.BufferAttribute(rgba, 4, true));
+  // v4: COLOR_1 = octahedral normal (2 bytes) + label id. Older data gets zeros (shading/labels off).
+  const da = sg.getAttribute('color_1');
+  const data = new Uint8Array(n * 4);
+  const rawD = da && da instanceof THREE.BufferAttribute && da.array instanceof Uint8Array && da.itemSize === 4 ? da.array : null;
+  if (rawD) data.set(rawD);
+  else if (da) for (let i = 0; i < n; i++) {
+    data[i * 4] = Math.round(da.getX(i) * 255); data[i * 4 + 1] = Math.round(da.getY(i) * 255); data[i * 4 + 2] = Math.round(da.getZ(i) * 255);
+  }
+  g.setAttribute('aData', new THREE.BufferAttribute(data, 4, true));
+  g.userData.hasData = !!da;
+  if (da) {
+    const counts = new Array(256).fill(0);
+    for (let i = 0; i < n; i++) counts[data[i * 4 + 2]]++;
+    g.userData.labelCounts = counts;
+  }
   sg.dispose();
   return g;
 }
@@ -149,6 +166,8 @@ export class Engine {
     // listen on the viewer root so the wheel also works over hotspot / room labels drawn on top of the canvas
     this.wheelRoot = host.parentElement ?? cv;
     this.wheelRoot.addEventListener('wheel', this.onWheel, { passive: false });
+    cv.addEventListener('pointerdown', this.onPointerDown);
+    cv.addEventListener('pointerup', this.onPointerUp);
     cv.addEventListener('touchstart', this.onTouch, { passive: true });
     cv.addEventListener('touchmove', this.onTouch, { passive: true });
     cv.addEventListener('touchend', this.onTouch, { passive: true });
@@ -187,6 +206,8 @@ export class Engine {
       this.points = pts;
       this.scene.add(pts);
       this.material.uniforms.uSize.value = ASSETS[tier].pointSize;
+      this.material.uniforms.uHasData.value = g.userData.hasData ? 1 : 0;
+      this.labelCounts = g.userData.labelCounts ?? null;
       this.bytesLoaded = buf.byteLength;
       this.loadedPoints = g.getAttribute('position').count;
       this.cb.onLoaded(tier);
@@ -207,7 +228,58 @@ export class Engine {
   }
 
   // ---- state setters
-  setColorMode(m: 0 | 1) { this.material.uniforms.uColorMode.value = m; this.invalidate(); }
+  /** 0 = photo colours, 1 = height ramp, 2 = class colours (v4 data only). */
+  setColorMode(m: 0 | 1 | 2) { this.material.uniforms.uColorMode.value = m; this.invalidate(); }
+  /** Highlight one class (others dimmed); null clears. */
+  setSelectedClass(id: number | null) { this.material.uniforms.uSel.value = id ?? -1; this.invalidate(); }
+  get hasLabels() { return this.material.uniforms.uHasData.value > 0.5; }
+  labelCounts: number[] | null = null;
+
+  // ---- picking (click / tap without drag)
+  private down: { x: number; y: number; t: number } | null = null;
+  private pickTarget: THREE.WebGLRenderTarget | null = null;
+  private onPointerDown = (e: PointerEvent) => {
+    this.down = e.isPrimary ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+  };
+  private onPointerUp = (e: PointerEvent) => {
+    const d = this.down; this.down = null;
+    if (!d || !e.isPrimary || !this.cb.onPick || !this.hasLabels) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || performance.now() - d.t > 450) return;
+    this.cb.onPick(this.pick(e.clientX, e.clientY), e.clientX, e.clientY);
+  };
+
+  /** Render a label-id pass and read the class under (clientX, clientY); looks up to 4 px around it. */
+  pick(clientX: number, clientY: number): number | null {
+    if (!this.points) return null;
+    const r = this.renderer, cv = r.domElement, rect = cv.getBoundingClientRect();
+    const w = cv.width, h = cv.height;
+    if (!this.pickTarget) this.pickTarget = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    else if (this.pickTarget.width !== w || this.pickTarget.height !== h) this.pickTarget.setSize(w, h);
+    const u = this.material.uniforms;
+    u.uPick.value = 1;
+    const clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
+    r.setClearColor(0x000000, 0);
+    r.setRenderTarget(this.pickTarget);
+    r.clear();
+    r.render(this.scene, this.camera);
+    const R = Math.round(4 * (w / rect.width));
+    const px = Math.round((clientX - rect.left) * (w / rect.width)), py = Math.round((rect.bottom - clientY) * (h / rect.height));
+    const x0 = Math.max(0, px - R), y0 = Math.max(0, py - R), x1 = Math.min(w - 1, px + R), y1 = Math.min(h - 1, py + R);
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, buf = new Uint8Array(bw * bh * 4);
+    r.readRenderTargetPixels(this.pickTarget, x0, y0, bw, bh, buf);
+    r.setRenderTarget(null);
+    r.setClearColor(clear, alpha);
+    u.uPick.value = 0;
+    this.invalidate();
+    let best: number | null = null, bestD = Infinity;
+    for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
+      const k = (j * bw + i) * 4;
+      if (buf[k + 1] < 128 || buf[k] === 255) continue;          // background / no label
+      const dd = (x0 + i - px) ** 2 + (y0 + j - py) ** 2;
+      if (dd < bestD) { bestD = dd; best = buf[k]; }
+    }
+    return best;
+  }
   setHideCeiling(h: boolean) { this.material.uniforms.uHideCeiling.value = h ? 1 : 0; this.invalidate(); }
 
   /** Orbit limits for exterior presets (the original values) or for first-person-like interior mode. */
@@ -423,6 +495,9 @@ export class Engine {
     const cv = this.renderer.domElement;
     cv.removeEventListener('webglcontextlost', this.onLost);
     this.wheelRoot.removeEventListener('wheel', this.onWheel);
+    cv.removeEventListener('pointerdown', this.onPointerDown);
+    cv.removeEventListener('pointerup', this.onPointerUp);
+    this.pickTarget?.dispose();
     for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) cv.removeEventListener(t, this.onTouch);
     this.controls.dispose();
     this.removePoints();
@@ -501,6 +576,7 @@ export class StoryEngine {
   async start(buf: ArrayBuffer) {
     const g = await parsePoints(buf);
     if (this.disposed) { g.dispose(); return; }
+    this.material.uniforms.uHasData.value = g.userData.hasData ? 1 : 0;
     const pts = new THREE.Points(g, this.material);
     pts.frustumCulled = false;
     this.points = pts; this.scene.add(pts);

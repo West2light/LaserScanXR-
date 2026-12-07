@@ -21,18 +21,18 @@
  },
  "tiers": {
   "sp": {
-   "points": 893702,
-   "bytes": 5046820,
+   "points": 895153,
+   "bytes": 6798116,
    "voxel": 0.03,
    "ceilingVoxel": 0.06
   },
   "pc": {
-   "points": 3221052,
-   "bytes": 17126236,
+   "points": 3227091,
+   "bytes": 23014584,
    "voxel": 0.015,
    "ceilingVoxel": 0.035
   },
-  "source": "CRASLAB_full.laz (584,701,977 pts) cropped to the H/R1/R2 bbox, 1 cm grid = 10,023,814 pts; meshopt + KHR_mesh_quantization (gltfpack -cc)"
+  "source": "CRASLAB annotated (584,701,977 pts, 33 classes) cropped to the H/R1/R2 bbox, 1 cm grid = 10,023,814 pts; normals + labels in COLOR_1; meshopt + KHR_mesh_quantization (gltfpack -cc)"
  },
  "ceilingFraction": 0.3856,
  "ceilingHeight": {

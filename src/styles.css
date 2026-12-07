@@ -164,3 +164,38 @@ button.roomlabel.link { pointer-events: auto; cursor: pointer; min-height: 32px;
   .story-credit { padding: 0 24px; }
 }
 @media (prefers-reduced-motion: reduce) { .story-stills img { transition: none; } .story-rail li { transition: none; } }
+
+/* ---- class labels (v4 data): pick tooltip + legend ---- */
+.picktip {
+  position: absolute; z-index: 6; transform: translate(12px, -50%);
+  display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 10px;
+  background: rgba(11, 15, 19, 0.88); color: #f1f5f9; border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px; font-size: 14px; pointer-events: auto; white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+.picktip.docked { left: 50%; top: 64px; transform: translateX(-50%); }
+.picktip i { width: 12px; height: 12px; border-radius: 3px; flex: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); }
+.picktip small { color: #94a3b8; font-size: 12px; }
+.picktip .x {
+  min-width: 32px; min-height: 32px; margin-left: 2px; border: 0; border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08); color: inherit; cursor: pointer; font-size: 13px;
+}
+.legend {
+  position: absolute; z-index: 5; right: 12px; top: 64px; max-height: min(52vh, 420px); overflow: auto;
+  background: rgba(11, 15, 19, 0.82); color: #e2e8f0; border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px; padding: 8px 8px 6px; font-size: 13px; min-width: 150px;
+}
+.legend .lt { font-size: 11px; color: #94a3b8; margin: 0 4px 6px; }
+.legend ul { list-style: none; margin: 0; padding: 0; }
+.legend button {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 2px 6px;
+  border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.legend button:hover, .legend button[aria-pressed='true'] { background: rgba(255, 255, 255, 0.1); }
+.legend i { width: 12px; height: 12px; border-radius: 3px; flex: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3); }
+@media (max-width: 768px) {
+  .legend { top: 56px; right: 8px; left: 8px; max-height: 20vh; min-width: 0; }
+  .picktip.docked { top: calc(56px + 20vh + 8px); }
+  .legend ul { display: flex; flex-wrap: wrap; gap: 2px 4px; }
+  .legend li button { min-height: 32px; width: auto; }
+}
