@@ -66,17 +66,17 @@ export default function App() {
           </p>
           <div className="cta">
             <button ref={btn} type="button" className="primary" onClick={() => start()}>3Dで見る</button>
-            <p className="cta-note">点群データ（スマホ約{mbSize(ASSETS.sp.bytes)} MB ／ PC約{mbSize(ASSETS.pc.bytes)} MB）は、下へスクロールして3D部分に近づくか、タップした時に読み込みます。</p>
+            <p className="cta-note">点群データ（スマホ約{mbSize(ASSETS.bsp.bytes)} MB ／ PC約{mbSize(ASSETS.bpc.bytes)} MB）は、下へスクロールして3D部分に近づくか、タップした時に読み込みます。</p>
           </div>
           <dl className="facts">
-            <div><dt>範囲</dt><dd>廊下 H ＋ 部屋 R1・R2</dd></div>
-            <div><dt>大きさ</dt><dd>約 10.5 × 18.1 × 2.8 m</dd></div>
-            <div><dt>表示点数</dt><dd>スマホ 約{Math.round(ASSETS.sp.points / 1e4)}万 ／ PC 約{Math.round(ASSETS.pc.points / 1e4)}万 点</dd></div>
+            <div><dt>範囲</dt><dd>建物全体（公開データの全エリア）</dd></div>
+            <div><dt>大きさ</dt><dd>平面 約 18 × 24 m</dd></div>
+            <div><dt>表示点数</dt><dd>スマホ 約{Math.round(ASSETS.bsp.points / 1e4)}万 ／ PC 約{Math.round(ASSETS.bpc.points / 1e4)}万 点</dd></div>
           </dl>
         </header>
 
         <figure className="stage">
-          <img src={poster} width={1200} height={800} alt="廊下と2つの部屋を斜め上から見た点群。天井は非表示。" />
+          <img src={poster} width={1200} height={800} alt="建物全体を斜め上から見た点群。天井は非表示。" />
           {fail && (
             <div className="failure" role="alert">
               <p>{MESSAGES[fail]}</p>

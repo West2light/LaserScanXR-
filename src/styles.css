@@ -219,3 +219,5 @@ button.roomlabel.link { pointer-events: auto; cursor: pointer; min-height: 32px;
 @media (max-width: 768px) {
   .imenu { left: 8px !important; right: 8px; transform: none; min-width: 0; }
 }
+.story-counter { display: flex; flex-direction: column; gap: 4px; }
+.story-counter small { font: 400 11px/1.2 var(--font-body); color: #aab6bd; }

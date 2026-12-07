@@ -6,6 +6,7 @@ import { EDLPass } from './edl';
 import { createPointsMaterial } from './pointsMaterial';
 import { ASSETS, MOBILE_MAX_WIDTH, scopeOf, type Scope, type Tier } from '../config';
 import { fetchGlb } from '../data/cache';
+import { createRoute, createStationMarkers } from '../story/overlays';
 import { CameraPath, type Keyframe } from '../story/cameraPath';
 import { storyUniforms } from '../story/storyState';
 import scene from '../scene.json';
@@ -558,6 +559,8 @@ export class StoryEngine {
   private nPoints = 0;
   private stationCount = 0;
   private edl = new EDLPass(0x0b0f13);
+  private stationMarkers = createStationMarkers(scene.stations);
+  private route = createRoute(scene.story.route as [number, number][]);
 
   constructor(private host: HTMLElement, private cb: StoryCallbacks, private startedAt = performance.now()) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'default', alpha: false });
@@ -568,10 +571,13 @@ export class StoryEngine {
     host.appendChild(cv);
     this.material = createPointsMaterial(2.7);
     this.material.uniforms.uHideCeiling.value = 0;
-    this.material.uniforms.uSparse.value = 1;
+    this.material.uniforms.uSparse.value = 0;      // unrevealed points are hidden, except the blueprint plan lines
+    this.material.uniforms.uPlan.value = 1;
+    this.material.uniforms.uCeilScale.value = 0.4;   // thin ceiling while scanning, so the rooms stay readable from above
     this.material.uniforms.uReveal.value = 0;
-    this.material.uniforms.uGrey.value = 1;
-    this.material.uniforms.uSize.value = ASSETS.sp.pointSize;
+    this.material.uniforms.uGrey.value = 0;
+    this.material.uniforms.uSize.value = ASSETS.bsp.pointSize;
+    this.scene.add(this.stationMarkers.object, this.route.object);
     const kf = scene.story.keyframes;
     this.paths = { landscape: new CameraPath(kf.landscape as Keyframe[]), portrait: new CameraPath(kf.portrait as Keyframe[]) };
     this.stationCount = scene.stations.length;
@@ -659,6 +665,9 @@ export class StoryEngine {
     u.uReveal.value = su.reveal;
     u.uCeilingFade.value = su.ceilingFade;
     u.uGrey.value = su.grey;
+    u.uCeilLift.value = su.ceilingLift;
+    this.stationMarkers.update(su.reveal, su.stations, this.dpr);
+    this.route.update(su.route);
     u.uScale.value = (this.renderer.domElement.height) / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
     this.camera.updateMatrixWorld();
     this.edl.render(this.renderer, this.scene, this.camera);
@@ -689,6 +698,8 @@ export class StoryEngine {
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onLost);
     if (this.points) { this.scene.remove(this.points); this.points.geometry.dispose(); this.points = null; }
     this.material.dispose();
+    this.stationMarkers.dispose();
+    this.route.dispose();
     this.edl.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

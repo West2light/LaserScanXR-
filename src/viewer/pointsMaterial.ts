@@ -18,6 +18,9 @@ uniform float uEdge;        // width of the accent rim behind the reveal front
 uniform float uCeilingFade; // 0..1 ceiling points shrink then vanish
 uniform float uGrey;        // 0..1 desaturate towards grey
 uniform float uSparse;
+uniform float uPlan;        // story: unrevealed wall points in a 0.9-1.5 m band stay visible as blueprint lines
+uniform float uCeilLift;    // story: ceiling points rise by this many metres while they fade
+uniform float uCeilScale;   // story: ceiling points drawn smaller (see-through) before they are removed
 attribute vec4 aColor;   // rgb + class byte in alpha
 attribute vec4 aData;    // v4: octahedral normal (xy) + label id (z)
 varying vec3 vColor;
@@ -37,16 +40,23 @@ vec3 ramp(float t) {
 }
 
 void main() {
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_Position = projectionMatrix * mv;
   // class byte (aColor.a): bit7 = ceiling, bits0-6 = reveal time t (0..127)
   float aClass = floor(aColor.a * 255.0 + 0.5);
   bool ceil = aClass >= 127.5;
   float t = (ceil ? aClass - 128.0 : aClass) / 127.0;
-  bool revealed = t <= uReveal + 0.0005;
+  vec3 p = position;
+  if (ceil) p.y += uCeilLift;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  bool revealed = uReveal > 0.0005 && t <= uReveal + 0.0005;
+  float lab = floor(aData.z * 255.0 + 0.5);
+  bool planPt = uPlan > 0.5 && uHasData > 0.5 && (abs(lab - 3.0) < 0.5 || abs(lab - 4.0) < 0.5 || abs(lab - 5.0) < 0.5)
+                && position.y > 0.35 && position.y < 2.1;
   float size = uSize;
   bool hide = false;
-  if (!revealed && (uSparse < 0.5 || (gl_VertexID % 12) != 0)) hide = true;
+  if (!revealed && !planPt && (uSparse < 0.5 || (gl_VertexID % 12) != 0)) hide = true;
+  if (!revealed && planPt) size *= 0.8;
+  if (ceil && uCeilScale < 0.999) { size *= uCeilScale; if ((gl_VertexID % 3) != 0) hide = true; }   // see-through ceiling
   float fade = max(uHideCeiling, uCeilingFade);
   if (ceil) { if (fade > 0.999) hide = true; else size *= (1.0 - fade); }
   float s = size * uScale / max(-mv.z, 0.01);
@@ -72,7 +82,7 @@ void main() {
     if (uSel > -0.5 && abs(label - uSel) > 0.5) c = mix(c, vec3(0.32, 0.35, 0.38), 0.72);
   }
   c = mix(c, grey, uGrey);
-  if (!revealed) c = grey;
+  if (!revealed) c = planPt ? vec3(0.36, 0.78, 0.98) : grey;
   else if (uReveal > 0.0 && uReveal < 0.999) {
     float e = clamp(1.0 - (uReveal - t) / uEdge, 0.0, 1.0);
     c = mix(c, vec3(1.0, 0.455, 0.28), e);
@@ -111,6 +121,9 @@ export function createPointsMaterial(maxH: number) {
       uCeilingFade: { value: 0 },
       uGrey: { value: 0 },
       uSparse: { value: 0 },
+      uPlan: { value: 0 },
+      uCeilLift: { value: 0 },
+      uCeilScale: { value: 1 },
       uHasData: { value: 0 },
       uShade: { value: 1 },
       uSel: { value: -1 },

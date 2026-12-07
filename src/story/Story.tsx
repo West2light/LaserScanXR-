@@ -94,7 +94,7 @@ export default function Story({ paused, debug, onOpenFree }: Props) {
     setMode((m) => (m === 'live' ? m : 'loading')); setWhy(null);
     loadStart.current = performance.now();
     try {
-      const [m, b] = await Promise.all([import('../viewer/engine'), fetchGlb('sp')]);
+      const [m, b] = await Promise.all([import('../viewer/engine'), fetchGlb('bsp')]);
       mod.current = m; buf.current = b;
       await createEngine();
     } catch (err) { console.error('story load', err); fallback('load'); }
@@ -151,7 +151,7 @@ export default function Story({ paused, debug, onOpenFree }: Props) {
     const id = setInterval(() => {
       if (!hud.current) return;
       const s = eng.current?.stats();
-      hud.current.textContent = `p ${pRef.current.toFixed(3)}  step ${stepOf(pRef.current)}  mode ${mode}${why ? '/' + why : ''}\nscroll FPS median ${s ? s.fpsMedian.toFixed(1) : '-'}  p95 ${s ? s.p95.toFixed(0) : '-'} ms\nDPR ${s ? s.dpr : '-'}  tier sp  ${s ? s.orientation : ''}\nms to first story frame ${s && s.firstFrameMs !== null ? Math.round(s.firstFrameMs) : '-'}`;
+      hud.current.textContent = `p ${pRef.current.toFixed(3)}  step ${stepOf(pRef.current)}  mode ${mode}${why ? '/' + why : ''}\nscroll FPS median ${s ? s.fpsMedian.toFixed(1) : '-'}  p95 ${s ? s.p95.toFixed(0) : '-'} ms\nDPR ${s ? s.dpr : '-'}  tier bsp  ${s ? s.orientation : ''}\nms to first story frame ${s && s.firstFrameMs !== null ? Math.round(s.firstFrameMs) : '-'}`;
     }, 250);
     return () => clearInterval(id);
   }, [debug, mode, why]);
@@ -173,7 +173,8 @@ export default function Story({ paused, debug, onOpenFree }: Props) {
           </div>
           <div ref={marker} className="story-marker" aria-hidden="true"><span className="hs-dot" /><span className="hs-label">{R2.label}</span></div>
           <div ref={counter} className="story-counter" aria-live="off" style={{ opacity: 0 }}>
-            スキャン <b ref={counterN}>0</b> / {N} 箇所
+            <span>スキャナ設置位置（推定） <b ref={counterN}>0</b> / {N}</span>
+            <small>公開データ：21回のスキャン・約5.8億点</small>
           </div>
           <button type="button" className="story-skip" onClick={skip}>スキップ</button>
           <ol className="story-rail" aria-hidden="true">{[1, 2, 3, 4, 5].map((i) => <li key={i} className={i === step ? 'on' : i < step ? 'done' : ''} />)}</ol>

@@ -7,7 +7,13 @@ Technical demo: a laser-scanned point cloud rendered in the browser with React +
 
 ## Tính năng
 
-- **Đoạn cuộn 5 bước:** điểm hiện dần từ 13 vị trí đặt máy quét → bỏ trần → camera đi dọc hành lang tới cửa phòng → mở viewer tự do.
+- **Đoạn cuộn 5 bước (toàn nhà, bản nhẹ 8,3 MB):**
+  1. nét mặt bằng dạng bản vẽ (điểm tường / cửa / cửa sổ ở độ cao 0,35–2,1 m);
+  2. 20 vị trí đặt máy quét (ước tính) sáng lần lượt, điểm màu thật lan ra từ từng vị trí; trần vẽ thưa để vẫn thấy bên trong; dòng số liệu của bộ dữ liệu công bố (21 lần quét, khoảng 5,8 億 điểm);
+  3. trần nâng lên rồi mờ đi, nhìn toàn nhà kiểu nhà búp bê;
+  4. camera vào hành lang H tới cửa R2, đường 搬入経路 nét đứt màu cam vẽ dần trên sàn (chỉ minh hoạ lối đi, không có số đo);
+  5. mở viewer tự do.
+  Mọi hiệu ứng là hàm của tiến độ cuộn, nên cuộn ngược cho đúng hình như lúc cuộn xuôi.
 - **Viewer tự do:**
   - xoay / phóng / di chuyển bằng chuột hoặc cảm ứng;
   - lăn chuột / chụm hai ngón: phóng to về phía điểm đang nhìn; khi đã đủ gần thì tự chuyển sang đi bộ về phía con trỏ, nên có thể đi xuyên qua cửa R1 / R2 vào trong phòng (camera không va chạm với tường);
@@ -34,6 +40,10 @@ Technical demo: a laser-scanned point cloud rendered in the browser with React +
 | `data/pointcloud_pc_v4.glb` (PC) | 3.227.091 | 23,0 MB | 1,5 cm (trần 3,5 cm) |
 | `data/pointcloud_building_sp_v4.glb` (toàn nhà, điện thoại) | 1.057.712 | 8,3 MB | 4 cm (trần 9 cm) |
 | `data/pointcloud_building_pc_v4.glb` (toàn nhà, PC) | 3.749.306 | 27,5 MB | 2 cm (trần 5 cm) |
+
+Vị trí máy quét toàn nhà: `scripts/stations_full.py` (ứng viên từ lỗ trên sàn) và bản đồ mật độ điểm sàn trên dữ liệu gốc (`floor_density.py` trong thư mục xử lý; mỗi máy quét để lại một đĩa thưa điểm ngay dưới chân). 13 vị trí cũ + 7 vị trí mới chọn theo tâm các đĩa đó; ghi trong `src/scene.json` (`stations`). Thời điểm hiện của từng điểm tính lại bằng `scripts/dense_v4_reveal.py prep_full.npz src/scene.json prep_full_r.npz`.
+
+Ảnh đại diện và ảnh dự phòng từng bước được chụp từ chính renderer: `python3 scripts/capture_stills.py` (cần server tĩnh như phần e2e). Kiểm tra đoạn cuộn: `python3 scripts/e2e_story_full.py desktop|mobile`.
 
 Nút 「範囲」 trong viewer chuyển giữa 3 phòng (H + R1 + R2, lưới dày) và toàn nhà (mọi phòng của bộ dữ liệu, lưới thưa hơn để file vẫn dưới ~30 MB). Toàn nhà tạo bằng `BBOX=full VOX=0.012 python3 scripts/extract_dense.py ...` trên file LAZ đầy đủ có nhãn, rồi chạy bước 2–3 như dưới với V=0.04/VC=0.09 (điện thoại) và V=0.02/VC=0.05 (PC).
 
