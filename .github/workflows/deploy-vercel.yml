@@ -1,0 +1,118 @@
+# Build and deploy the point-cloud demo to Vercel.
+#
+#   pull request -> main : sensitive scan + type check + build (no deploy)
+#   push / merge -> main : same checks, then deploy to Vercel production
+#   manual run           : Actions tab -> "Deploy to Vercel" -> Run workflow
+#
+# Repository settings -> Secrets and variables -> Actions
+#   Variables : VERCEL_ORG_ID      (team_..., from .vercel/project.json "orgId")
+#               VERCEL_PROJECT_ID  (prj_...,  from .vercel/project.json "projectId")
+#               VERCEL_AUTH        optional: "oidc" to sign in with GitHub OIDC (no stored token)
+#   Secrets   : VERCEL_TOKEN       Vercel access token (not needed when VERCEL_AUTH=oidc)
+#               SENSITIVE_CHECK_TERMS  client names / codenames, comma separated (never commit them)
+
+name: Deploy to Vercel
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vercel-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history, so the sensitive scan also covers past commits
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # Blocks the deploy if a client name, secret, key file, etc. would be published.
+      - name: Sensitive check
+        env:
+          SENSITIVE_CHECK_TERMS: ${{ secrets.SENSITIVE_CHECK_TERMS }}
+        run: node tools/sensitive-check.mjs --history --quiet
+
+      - run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Build static site (+ point-cloud data)
+        env:
+          VITE_DATA_BASE: ./data/
+        run: |
+          npx vite build --outDir vercel-dist --emptyOutDir
+          cp -r data vercel-dist/data
+          cp deploy/vercel.json vercel-dist/
+          du -sh vercel-dist vercel-dist/data
+
+      - name: Sensitive check of the build output
+        env:
+          SENSITIVE_CHECK_TERMS: ${{ secrets.SENSITIVE_CHECK_TERMS }}
+        run: node tools/sensitive-check.mjs vercel-dist --all --quiet
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vercel-dist
+          path: vercel-dist
+          include-hidden-files: false
+          retention-days: 3
+
+  deploy:
+    needs: check-and-build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # only used when VERCEL_AUTH=oidc
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vercel-dist
+          path: vercel-dist
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Authenticate Vercel CLI (OIDC, no stored token)
+        if: vars.VERCEL_AUTH == 'oidc'
+        uses: vercel/authenticate-cli-action@v1.0.0
+        with:
+          team: ${{ vars.VERCEL_ORG_ID }}
+
+      - name: Deploy to production
+        id: deploy
+        env:
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          TOKEN_SECRET: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::error::Set the repository variables VERCEL_ORG_ID and VERCEL_PROJECT_ID"; exit 1
+          fi
+          if [ -n "$TOKEN_SECRET" ]; then export VERCEL_TOKEN="$TOKEN_SECRET"; fi
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::No Vercel credentials: add the VERCEL_TOKEN secret, or set VERCEL_AUTH=oidc"; exit 1
+          fi
+          npm install --global vercel@latest
+          url=$(vercel deploy vercel-dist --prod --yes)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### Deployed to production: $url" >> "$GITHUB_STEP_SUMMARY"

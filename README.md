@@ -84,6 +84,15 @@ cd vercel-dist && vercel deploy        # preview; thêm --prod cho production
 
 `deploy/vercel.json` đặt header `noindex` và cache cho `/data` và `/assets`.
 
+**CI/CD (GitHub Actions, `.github/workflows/deploy-vercel.yml`):**
+- Pull request vào `main`: quét thông tin nhạy cảm (cả lịch sử git) → kiểm tra kiểu → build. Không deploy.
+- Merge / push vào `main`: các bước trên, rồi deploy bản build lên Vercel production. Có thể chạy tay ở tab Actions.
+- Cần đặt trong *Settings → Secrets and variables → Actions*:
+  - Variables: `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (lấy trong `.vercel/project.json` sau `vercel link`).
+  - Secret `VERCEL_TOKEN` (tạo ở Vercel → Account Settings → Tokens), **hoặc** variable `VERCEL_AUTH=oidc` để đăng nhập bằng OIDC của GitHub, không cần lưu token (cần tạo Vercel CLI OIDC policy cho repo này).
+  - Secret `SENSITIVE_CHECK_TERMS`: tên khách hàng / tên dự án cần chặn, cách nhau bằng dấu phẩy. Không ghi vào file trong repo.
+- Quét thông tin nhạy cảm ở máy: `npm run check:sensitive` (danh sách tên riêng đặt trong `.claude/sensitive-check.local.json`, đã gitignore).
+
 **Bản Claude Artifact:** build không có `VITE_DATA_BASE`. GLB được upload làm asset của artifact và đọc qua `/_blob/<id>` (xem `src/config.ts`).
 
 ## Cấu trúc

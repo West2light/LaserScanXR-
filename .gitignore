@@ -10,3 +10,7 @@ work2/
 *.las
 *.asc
 __pycache__/
+
+# sensitive-check: private term list and reports
+.claude/sensitive-check.local.json
+.claude/reports/
