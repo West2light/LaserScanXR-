@@ -26,7 +26,7 @@ def open_viewer(p, vw, vh, scale, logs):
     time.sleep(2)
     return b, pg
 
-def interior(pg, label):  # the 室内 viewpoints live in a dropdown menu
+def interior(pg, label):  # the 視点 viewpoints live in a dropdown menu
     pg.click('.viewer .imenu-btn'); pg.click(f'.imenu [role=menuitemradio]:text-is("{label}")')
 
 def cam(pg):  # camera state through a fly: not exposed; read nothing, just wait
@@ -58,7 +58,7 @@ def run(p, tag, vw, vh, scale, ids):
             pg.click(f'.viewer button:text-is("{k}")'); cam(pg)
             pg.screenshot(path=f'{OUT}{tag}_after_{k[:2]}.png')
         interior(pg, 'R1 手前の角'); cam(pg)
-    pg.click('.viewer button:text-is("全体")'); cam(pg); time.sleep(1)
+    pg.click('.viewer button:text-is("リセット")'); cam(pg); time.sleep(1)
     pg.screenshot(path=f'{OUT}{tag}_overview_restored.png')
     drag(pg, 120, 40, vw, vh); pg.screenshot(path=f'{OUT}{tag}_overview_dragged.png')
     # tap-target sizes

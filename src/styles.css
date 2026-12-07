@@ -209,6 +209,10 @@ button.roomlabel.link { pointer-events: auto; cursor: pointer; min-height: 32px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
 }
 .imenu .isec { flex: 1 1 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.imenu { flex-wrap: wrap; }
+.imenu .isec.common { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; align-items: center;
+  padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.imenu .isec.common .ihead { padding: 0 8px; }
 .imenu .ihead { font: 500 11px/1 var(--font-mono); letter-spacing: 0.12em; color: #aab6bd; padding: 4px 8px 6px; }
 .imenu .iitem {
   min-height: 40px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #f1f5f9;

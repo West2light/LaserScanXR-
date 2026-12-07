@@ -31,11 +31,11 @@ def run(p, name, vw, vh, scale, hash_=''):
     pg.screenshot(path=W + f'shot_{name}_viewer.png')
     out = {'blob_before_tap': before, 'blob_after': [u for u in reqs if '/_blob/' in u], 'logs': logs}
     if name == 'desktop':
-        pg.click('.viewer button:has-text("搬入経路（R2入口）")'); time.sleep(2)
+        pg.click('.viewer .imenu-btn'); pg.click('.imenu [role=menuitemradio]:has-text("搬入経路")'); time.sleep(2)
         pg.screenshot(path=W + f'shot_{name}_route.png')
-        pg.click('.viewer button:has-text("高さ")'); pg.click('.viewer button:has-text("廊下")'); time.sleep(2)
+        pg.click('.viewer button:has-text("高さ")'); pg.click('.viewer .imenu-btn'); pg.click('.imenu [role=menuitemradio]:has-text("廊下")'); time.sleep(2)
         pg.screenshot(path=W + f'shot_{name}_height.png')
-        pg.click('.viewer button:has-text("実写")'); pg.click('.viewer button:has-text("全体")'); time.sleep(1.5)
+        pg.click('.viewer button:has-text("実写")'); pg.click('.viewer button:has-text("リセット")'); time.sleep(1.5)
         pg.click('.viewer button:has-text("天井を隠す")'); time.sleep(0.8)
         pg.screenshot(path=W + f'shot_{name}_ceiling.png')
         pg.click('.viewer button:has-text("天井を隠す")')

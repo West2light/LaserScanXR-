@@ -25,7 +25,7 @@ with sync_playwright() as p:
     vp.interior(pg, 'R1 入口から'); time.sleep(2.4); pg.screenshot(path=OUT + 'b0_r1door.png')
     wheel(pg, 4, 300, 380); pg.screenshot(path=OUT + 'b1_in4_left.png')
     wheel(pg, -4, 300, 380); pg.screenshot(path=OUT + 'b2_out4.png')
-    pg.click('text=全体'); time.sleep(2.4); pg.screenshot(path=OUT + 'c0_overview.png')
+    pg.click('text=リセット'); time.sleep(2.4); pg.screenshot(path=OUT + 'c0_overview.png')
     wheel(pg, 3, 720, 450); pg.screenshot(path=OUT + 'c1_overview_in3.png')
     errs = [l for l in logs if 'ERR_FAILED' not in l and 'ReadPixels' not in l]
     print('\n'.join(errs) or 'no console errors')

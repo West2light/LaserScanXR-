@@ -8,8 +8,8 @@ import { CLASSES } from './classes';
 export type FailKind = 'webgl' | 'context' | 'load';
 interface Props { initial: PresetKey; tapTime: number; debug: boolean; onClose(): void; onFail(kind: FailKind): void }
 
+// building-wide viewpoints shown in the 視点 menu, above the per-room interiors (the overview is リセット)
 const PRESETS: { key: PresetKey; label: string }[] = [
-  { key: 'overview', label: scene.cameras.overview.label },
   { key: 'corridor', label: scene.cameras.corridor.label },
   { key: 'route', label: scene.cameras.route.label },
 ];
@@ -148,6 +148,8 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
     setTier(t); setProg({ got: 0, total: ASSETS[t].bytes });
     engine.current.load(t);
   };
+  const viewLabel = activeIn ? INTERIORS.find((v) => v.id === activeIn)?.label ?? ''
+    : PRESETS.find((p) => p.key === active)?.label ?? '';
   const pct = prog && prog.total ? Math.min(100, (prog.got / prog.total) * 100) : 0;
 
   return (
@@ -209,7 +211,7 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
       )}
 
         {menuOpen && (
-          <div ref={menuRef} className="imenu" role="menu" aria-label="室内の視点" style={menuPos ?? undefined}
+          <div ref={menuRef} className="imenu" role="menu" aria-label="視点" style={menuPos ?? undefined}
             onKeyDown={(ev) => {
               if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
               ev.preventDefault();
@@ -217,6 +219,13 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
               const k = items.indexOf(document.activeElement as HTMLButtonElement);
               items[(k + (ev.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
             }}>
+            <div className="isec common" role="group" aria-label="建物">
+              <div className="ihead">建物</div>
+              {PRESETS.map((p) => (
+                <button key={p.key} type="button" role="menuitemradio" aria-checked={active === p.key} className="iitem"
+                  onClick={() => { setMenuOpen(false); fly(p.key); }}>{p.label}</button>
+              ))}
+            </div>
             {INTERIOR_ROOMS.map((room) => (
               <div className="isec" key={room} role="group" aria-label={room}>
                 <div className="ihead">{room}</div>
@@ -231,18 +240,15 @@ export default function Viewer({ initial, tapTime, debug, onClose, onFail }: Pro
       <div className="vtools">
         <div className="grp imenu-wrap">
           <button ref={menuBtnRef} type="button" className="vbtn imenu-btn" aria-haspopup="menu" aria-expanded={menuOpen}
-            aria-pressed={!!activeIn} onClick={toggleMenu}>
-            室内{activeIn ? `：${INTERIORS.find((v) => v.id === activeIn)?.label ?? ''}` : ''} <span aria-hidden="true">{menuOpen ? '▴' : '▾'}</span>
+            aria-pressed={!!viewLabel} onClick={toggleMenu}>
+            視点{viewLabel ? `：${viewLabel}` : ''} <span aria-hidden="true">{menuOpen ? '▴' : '▾'}</span>
           </button>
         </div>
         <div className="grp" role="group" aria-label="範囲">
           <button type="button" className="vbtn" aria-pressed={scope === 'rooms'} onClick={() => changeScope('rooms')}>3部屋</button>
           <button type="button" className="vbtn" aria-pressed={scope === 'building'} onClick={() => changeScope('building')}>全館</button>
         </div>
-        <div className="grp" role="group" aria-label="視点">
-          {PRESETS.map((p) => (
-            <button key={p.key} type="button" className="vbtn" aria-pressed={active === p.key} onClick={() => fly(p.key)}>{p.label}</button>
-          ))}
+        <div className="grp">
           <button type="button" className="vbtn" onClick={() => fly('overview')}>リセット</button>
         </div>
         <div className="grp" role="group" aria-label="色">
